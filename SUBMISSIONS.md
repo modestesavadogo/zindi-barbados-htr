@@ -1,0 +1,86 @@
+# Registre des soumissions
+
+Un fichier = une ligne. Le **score public** est celui affiche par Zindi (il vaut `1 - (0.5*CER + 0.5*WER)`
+micro-moyenne, sur ~20-30 % du test seulement : bruit d'environ +/-0.005 en absolu, mais bien moins sur
+un ecart entre deux fichiers proches puisque les memes lignes sont evaluees). « n/c » = score non releve
+dans ce depot. Le detail du raisonnement est dans `STRATEGY.md` ; la procedure de reproduction dans
+`README.md`.
+
+**Reference de production : `vote4_qwen_arbitrated_11way_v30.csv` -- 0.911682805.**
+
+## Famille finale : arbitrage par ligne (3 CRNN + candidats Qwen/VLM)
+
+Tous produits par `scripts/decode_test_vote_qwen_arbitrated_nway.py`. Regle : par ligne, garder le texte
+COMPLET du candidat le plus proche (distance d'edition) du consensus des 3 CRNN ; puis vote final
+(3 CRNN + candidat retenu, poids 2.5). Un « pool » = liste exacte et **ordonnee** de candidats (a distance
+egale, le premier gagne).
+
+| Fichier | Pool | Commande exacte | Score public |
+|---|---|---|---|
+| `vote4_qwen_arbitrated_v24.csv` | record, stackmix_v1 | `scripts/decode_test_vote_qwen_arbitrated.py` (script dedie a 2 candidats) | 0.906390779 |
+| `vote4_qwen_arbitrated_3way_v27.csv` | record, stackmix_v1, soup | `--pool record,stackmix_v1,soup` | 0.906740461 |
+| `vote4_qwen_arbitrated_4way_v28.csv` | + stackmix_v2 | `--pool record,stackmix_v1,soup,stackmix_v2` | 0.906826424 |
+| `vote4_qwen_arbitrated_7way_v29.csv` | + round2, smooth, production | (defaut, sans option) | 0.90876902 |
+| **`vote4_qwen_arbitrated_11way_v30.csv`** | v29 + qwen7b, pseudolabel, qwen_old, grpo | `--extra qwen7b,pseudolabel,qwen_old,grpo` | **0.911682805** |
+| `vote4_qwen_arbitrated_12way_v31.csv` | v30 + tridis | `--extra qwen7b,pseudolabel,qwen_old,grpo,tridis` | 0.911553952 |
+| `vote4_qwen_arbitrated_12way_r2_v32.csv` | v30 + qwen7b_r2 (Qwen 7B, 3 epochs cumulees) | `--extra qwen7b,pseudolabel,qwen_old,grpo,qwen7b_r2` | 0.911610708 (-0.000072 vs v30, dans le bruit) |
+| `vote4_qwen_arbitrated_12way_y1_v33.csv` | v30 + y1 (lignee Qwen 3B from scratch, donnees completes, 5 epoques) | `--extra qwen7b,pseudolabel,qwen_old,grpo,y1` | **0.912080291 (NOUVEAU RECORD, +0.000397 vs v30)** ; 32 lignes changees vs v30 |
+| `vote4_compliant_7b_trocr_tridis_v34.csv` | pipeline CONFORME (licences commerciales) : 3 CRNN + 7B r1,r2 + TRIDIS + TrOCR | `--pool qwen7b,qwen7b_r2,tridis,trocr` | 0.903464305 (attendu ~0.906 sur val ; base de reference conforme) |
+| `vote4_compliant_5way_q3vl_v35.csv` | pipeline CONFORME : v34 + Qwen3-VL-4B (2 epochs, Apache 2.0) | `--pool qwen7b,qwen7b_r2,trocr,tridis,q3vl` | **0.904680233 (meilleur score CONFORME, +0.001216 vs v34 ; val predisait +0.0000)** ; 98 lignes changees vs v34 |
+| `vote4_compliant_5way_q3full_v36.csv` | pipeline CONFORME : v34 + Qwen3-VL-4B entraine complet (4 ep, StackMix, meilleure epoch 3) | `--pool qwen7b,qwen7b_r2,trocr,tridis,q3full` | 0.904509908 (-0.000170 vs v35, dans le bruit ; v35 reste le meilleur conforme) |
+| `vote4_compliant_rerank_v37.csv` | pipeline CONFORME : 6 candidats (7B r1,r2, TrOCR, TRIDIS, Qwen3-VL 2ep, Qwen3-VL complet) choisis par RERANKER appris (GBR, 292 lignes val) + vote 3 CRNN + candidat w=2.5 | `scripts/decode_test_vote_compliant_rerank.py` (+ `scripts/rerank_lib.py`) | **0.908134208 (meilleur CONFORME ; +0.003454 vs v35 ; CV predisait +0.0026 a +0.0038)** ; 252 lignes changees vs v35 |
+| `vote4_compliant_rerank_mc_v38.csv` | pipeline CONFORME : 7 candidats (+ multicentury fine-tune, val brut 0.1133) choisis par reranker appris + vote 3 CRNN, w=2.5 | `scripts/decode_test_vote_compliant_rerank7.py` (+ `scripts/rerank_lib7.py`) | **0.911137737 (meilleur CONFORME ; +0.003004 vs v37 ; CV predisait +0.004)** ; 259 lignes changees vs v37 |
+| `vote4_compliant_rerank_ctc_v39.csv` | v38 + vraisemblance CTC (6 CRNN) comme caracteristiques du reranker | `scripts/decode_test_vote_compliant_rerank9.py` (+ `scripts/rerank_lib9.py`) | 0.911232116 (+0.000094 vs v38, dans le bruit ; CV predisait +0.0012) ; 184 lignes changees vs v38 |
+| `vote4_compliant_rerank_mc2_v40.csv` | v38 + multicentury run 2 (graine 11, 10 epochs, val brut 0.1134) comme 8e candidat du reranker | `scripts/finalize_multicentury2.py` (+ `scripts/rerank_lib8.py`) | **0.912108654 (meilleur CONFORME ; +0.000971 vs v38 0.911138) ; CV predisait +0.0020** ; 277 lignes changees vs v39 |
+| `vote4_word_reranker_v42.csv` | v41 + reranker de MOT (substitutions, vote entre 11 sources + vraisemblance CTC locale par alignement force, GBR, marge=0.4) applique par-dessus le choix de ligne | `scripts/decode_test_word_reranker.py` (+ `scripts/word_reranker_lib.py`) | **0.913540407 (meilleur CONFORME ; +0.001432 vs v40 0.912109 ; +0.001881 vs v41 0.911660) ; CV predisait +0.0040 sur val propre (plafond oracle +0.0336)** ; 386 lignes changees vs v41 |
+| `vote4_word_reranker_v43.csv` | v41 + reranker de MOT v2 (substitutions + INSERTIONS, etiquetage corrige, CTC sur 6 CRNN au lieu de 3, marge=0.05) | `scripts/decode_test_word_reranker.py` (+ `scripts/word_reranker_lib.py` v2) | **0.915446247 (meilleur CONFORME ; +0.001906 vs v42 0.913540 ; +0.003337 vs v40 0.912109) ; CV predisait +0.0037 (plafond oracle +0.0419)** ; 201 lignes changees vs v41 |
+| `vote4_word_reranker_v43d.csv` | DETERMINISTIC rebuild of v43 (option lists sorted, independent of PYTHONHASHSEED; identical output under seeds 1 and 2; differs from submitted v43 on 20/1374 lines, 199 lines changed vs v41) | `scripts/decode_test_word_reranker.py` (+ `scripts/word_reranker_lib.py`, run with any PYTHONHASHSEED) | not yet submitted (LB unknown) |
+| `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
+
+Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
+Verification de reproductibilite (v27, v30) : voir la section « Verification » de `README.md`.
+
+## Un seul Qwen dans le vote a 4 (3 CRNN + 1 Qwen, poids 2.5)
+
+| Fichier | Qwen utilise | Script | Score public |
+|---|---|---|---|
+| `vote4_qwen5_v11.csv` | Qwen 3B « production » : checkpoint a **4 epochs** (best quick-val CER 0.0526) | `decode_test_vote4.py` | 0.898340 |
+| `vote4_qwen_pseudolabel_v13.csv` | Qwen 3B a **5 epochs** (4 + 1 epoch avec 166 pseudo-labels), appele « round 7 » ; **parent direct du record** | `decode_test_vote4_qwen_pseudolabel.py` | 0.899632 |
+| `vote4_qwen_fulldata_v16.csv` | record : 7 epochs, entrainement integral | `decode_test_vote4_qwen_fulldata.py` (*) | 0.903075 |
+| `vote4_qwen_fulldata_r2_v18.csv` | round 2 : 9 epochs (rounds chaines) | `decode_test_vote4_qwen_fulldata.py` | 0.901609079 |
+| `vote4_qwen_smooth_v19.csv` | smooth : 10 epochs, un seul schedule | `decode_test_vote4_qwen_smooth.py` | 0.900419871 |
+| `vote4_qwen_stackmix_native_v20.csv` | StackMix natif v1 (800 lignes) | `decode_test_vote4_qwen_stackmix_native.py` | 0.902799518 |
+| `vote4_qwen_stackmix_native_v2_v21.csv` | StackMix natif v2 (2000 lignes) | `decode_test_vote4_qwen_stackmix_v2.py` | 0.902643592 |
+| `vote4_qwen_soup_v23.csv` | soup (fusion exacte record + stackmix v1) | `decode_test_vote4_qwen_soup.py` | n/c (score non communique) |
+| `vote4_crnn_fulldata_v17.csv` | record, mais CRNN v13 en entrainement integral | `decode_test_vote4_crnn_fulldata.py` | 0.899358888 (echec) |
+
+(*) Ce script a ete reutilise par simple edition des constantes `QWEN_SUB` / `OUT` (v16 puis v18) : son etat
+actuel pointe sur v18. Pour regenerer v16 : `QWEN_SUB = notebooks/kaggle_output_qwen_fulldata_ibrahim/qwen_fulldata_test_preds.csv`.
+
+## Autres votes
+
+| Fichier | Contenu | Script | Score public |
+|---|---|---|---|
+| `vote5_qwen_dual_v22.csv` | 3 CRNN + record et stackmix_v1 a poids egaux 1.25 | `decode_test_vote5_qwen_dual.py` | n/c (score non communique) |
+| `vote5_tridis_v14.csv` | vote a 4 (Qwen « production » 4 epochs) + TRIDIS | `decode_test_vote5_tridis.py` | 0.894796 (echec) |
+| `vote5_qwen7b_v15.csv` | vote a 4 (Qwen « production » 4 epochs) + Qwen 7B | `decode_test_vote5_qwen7b.py` | 0.897210 (echec) |
+| `qwen_grpo_round2_v12.csv` | Qwen 3B apres GRPO (seul, sans vote) | notebook GRPO test | 0.877729 (echec) |
+
+## CRNN seuls (historique)
+
+| Fichier | Contenu | Score public |
+|---|---|---|
+| `crnn_baseline_v1_cer0.081.csv` | CRNN h=64, decodage glouton | 0.8151 |
+| `crnn_beam_v2_cer0.0807.csv` | + beam search sans modele de langue | n/c |
+| `crnn_lm_v3.csv` | h=64 + LM caractere (alpha 0.8, beta 1.5) | 0.8693 |
+| `crnn_h96_lm_v4.csv` | h=96 + LM | 0.8729 |
+| `crnn_h96_lm_v5_retuned.csv` | h=96 + LM re-regle (alpha 0.6, beta 1.5) | 0.8732 |
+| `crnn_stackmix_lm_v6.csv` | h=96 + StackMix 96px + LM | 0.8773 |
+| `crnn_lm_v7_badid_fixed.csv` | v6 avec split recalcule (regression, piege du split) | 0.8744 |
+| `crnn_tta_v8.csv` | TTA + vote positionnel | 0.880955 |
+| `crnn_ensemble3_v9.csv` | vote de 3 CRNN, sans hyperparametre | 0.885189 |
+
+## Numerotation
+
+Pas de `v10` (c'est un modele CRNN, jamais soumis seul) ni de `v25` (jamais construit). Les fichiers listes
+ci-dessus sont tous presents dans `submissions/`.

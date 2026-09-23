@@ -1,0 +1,15 @@
+# data, model outputs, caches and scratch files stay out of the repo
+data/raw/
+notebooks/kaggle_output_*/
+notebooks/**/*.npz
+*.npz
+*.pt
+*.pth
+*.pkl
+*.log
+scratchpad_*
+__pycache__/
+.ipynb_checkpoints/
+.kaggle*
+*.token
+*kaggle.json
