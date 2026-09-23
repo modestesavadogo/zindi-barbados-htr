@@ -42,6 +42,7 @@ CRNNS = LR.CRNNS
 SOURCE_NAMES = LR.NAMES + CRNNS   # 8 VLM + 3 CRNN = 11 sources de vote
 WORD_CTC_CRNNS = CRNNS
 MAX_CRNN_VOTERS = 4   # stackmix, h128, v13, xheight (les 4 voix textuelles possibles ; v9/v8 : CTC seulement)
+USE_AGREE = False   # v44 : feature "mot deja lu ailleurs avec accord total des sources" (voir attach_agreed_counts)
 WORD_LM = None   # WordBigramLM optionnel ; assigne par le script appelant avant training_rows/apply_line
 PAD_FRAMES = 2
 KINDS = ("sub", "del", "ins")
@@ -218,6 +219,9 @@ def featurize(kind, slot, option, vocab):
         f += _ctc_feats(slot, option)
     if kind in ("sub", "ins") and WORD_LM is not None:
         f += _lm_feats(WORD_LM, slot, option)
+    if USE_AGREE:
+        ag = slot.get("agree", {})
+        f += [float(np.log1p(ag.get(option, 0))), float(np.log1p(ag.get(base, 0)))]
     return f
 
 
@@ -245,15 +249,25 @@ def training_rows(lines, vocab, kind):
     return np.array(X), np.array(Y)
 
 
-def train_models(lines, vocab, kinds=KINDS, seed=0):
+class Bag:
+    """Moyenne des probabilites de plusieurs GBC (graines differentes) : reduit la variance d'un modele entraine sur
+    ~1300 exemples. Meme interface predict_proba que GradientBoostingClassifier."""
+    def __init__(self, models):
+        self.models = models
+
+    def predict_proba(self, X):
+        return np.mean([m.predict_proba(X) for m in self.models], axis=0)
+
+
+def train_models(lines, vocab, kinds=KINDS, seed=0, bag=1):
     models = {}
     for kind in kinds:
         X, Y = training_rows(lines, vocab, kind)
         if len(X) == 0 or len(set(Y.tolist())) < 2:
             models[kind] = None; continue
-        m = GradientBoostingClassifier(n_estimators=80, max_depth=2, learning_rate=0.05, subsample=0.8, random_state=seed)
-        m.fit(X, Y)
-        models[kind] = m
+        ms = [GradientBoostingClassifier(n_estimators=80, max_depth=2, learning_rate=0.05, subsample=0.8,
+                                          random_state=seed + b).fit(X, Y) for b in range(bag)]
+        models[kind] = ms[0] if bag == 1 else Bag(ms)
     return models
 
 
@@ -320,6 +334,22 @@ def _word_spans(base_text, log_probs, voc):
         words[pos] = (t0, t1)
         pos += 1; ci = c1 + 1
     return words
+
+
+def attach_agreed_counts(all_lines):
+    """Consistance inter-lignes SANS etiquettes : compte, sur l'ensemble des lignes fournies (val + test, memes
+    statistiques des deux cotes -> pas de decalage de distribution), les mots de la base sur lesquels TOUTES les
+    sources s'accordent (aucune case de substitution a cette position). Pour chaque case, slot["agree"][option] =
+    nombre d'occurrences accordees AILLEURS (la ligne elle-meme est exclue) du mot (min sur les mots de l'option)."""
+    total = Counter(); own = {}
+    for i, ld in all_lines.items():
+        c = Counter(w for p, w in enumerate(ld["base_words"]) if p not in ld["slots"]["sub"])
+        own[i] = c; total.update(c)
+    for i, ld in all_lines.items():
+        wc = lambda w: total[w] - own[i][w]
+        for kind in KINDS:
+            for slot in ld["slots"][kind].values():
+                slot["agree"] = {o: (min(wc(w) for w in o.split()) if o.strip() else 0) for o in _options(kind, slot)}
 
 
 def apply_line(ld, models, vocab, margin=0.4, kinds=KINDS):
