@@ -1,0 +1,16 @@
+{
+  "id": "arthurawi/barbados-crnn-pseudo-control",
+  "title": "Barbados CRNN pseudo control",
+  "code_file": "crnn_pseudo_control.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
