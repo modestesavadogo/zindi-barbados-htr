@@ -2131,3 +2131,9 @@ Verifications faites (localement, tokenizer + configs HF ; journal du run 1) :
 - P60 as a 7th CTC voice in both rerankers: no gain (line 0.91694 vs 0.91698, word stage 0.92181 vs 0.92207).
 - CONTAMINATION TRAP: on the 822 pseudo-labeled test lines P60's greedy output is 0.35% CER away from v43d (control: 3.71%), i.e. it reproduces its labels; on the other 552 test lines 9.88% (control 10.65%). P60/any pseudo-trained model cannot be used as independent evidence on the lines it was trained on. Val cannot detect this. Required design for the next step: cross-fitted pseudo-labeling (split test in halves A/B; model A trained on train+pseudo(A) scores only B and val; model B the reverse).
 - StackMix bank was built from the FULL Train.csv (includes frozen-val ink) -> leaks into val estimates; the archived h96 script used an older split (not the frozen val).
+
+## 2026-09-24 : cross-validated tuning of the rerankers (scratchpad_tune.py; search seeds 0-2, confirmation on fresh seeds 10-14)
+- Line reranker: 40 random GBR configs + baseline. Best tuned (100 trees, lr 0.08, subsample 1.0, half the features): fresh 0.91713 vs baseline 0.91688 (+0.00025). Top-5 all within 0.0005 of each other. Not adopted (bar +0.0005).
+- Vote weights (35 combos of CRNN weights and chosen-candidate weight): best [0.5,1,1,2.5] / [1,1.5,1,3.0] fresh 0.91706 vs [1,1,1,2.5] 0.91688 (+0.0002). Not adopted.
+- Word reranker: 24 random GBC configs x margin grid. Best on search seeds 0.92271 (margins 0/0), on fresh seeds 0.92201 (winner's curse ~ -0.0007). Best confirmed: 200 trees, depth 2, lr 0.1, subsample 0.6, leaf 10, margins 0/0.1: fresh 0.92227 vs baseline 0.92195 (+0.00032). Not adopted. Baseline margin 0.05 confirmed.
+- Combined best-case gain ~ +0.0006 CV (~ +0.0003 LB expected), below the LB noise of a rebuild (v43 vs v43d: -0.00017). Conclusion: the rerankers are at their optimum for this data; hyperparameters and weights are not a lever.
