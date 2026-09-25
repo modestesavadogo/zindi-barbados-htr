@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
-ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
+ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ppsmall", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -22,6 +22,10 @@ if a.pp:
     d = ROOT / "notebooks/kaggle_output_ppmed_zs"
     LR.CRALL.append("ppmed_zs"); LR.CRDIR["ppmed_zs"] = d
     LR.VOC["ppmed_zs"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+if a.ppsmall:   # zero-shot PP-OCRv6 SMALL (3.2M params), logits in our 82-class layout (scripts/extract_ppocr_logits.py)
+    d = ROOT / "notebooks/kaggle_output_ppsmall_zs"
+    LR.CRALL.append("ppsmall_zs"); LR.CRDIR["ppsmall_zs"] = d
+    LR.VOC["ppsmall_zs"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
 if a.pptext:   # LM-decoded text of the fine-tuned PP-OCRv6 (scripts/decode_ppocr_lm.py) as an extra reranker CANDIDATE (text), not only a CTC voice
     import decode_test_vote_qwen_arbitrated_nway as _D
     _d = ROOT / f"notebooks/kaggle_output_{a.ftdir}"
