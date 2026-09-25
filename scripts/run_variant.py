@@ -1,5 +1,6 @@
 """Runs the line-stage or word-stage decode script with optional patches, without touching the scripts themselves.
   --nomc    : drop candidate `mc` (weights missing) -> 7 candidates
+  --pptext  : add the LM-decoded text of the fine-tuned PP-OCRv6 as a reranker candidate
   --ppft    : add the FINE-TUNED PP-OCRv6 medium logits (notebooks/kaggle_output_ppocr_ft_r1) as an extra CTC voice
   --pp      : add the zero-shot PP-OCRv6 medium logits (notebooks/kaggle_output_ppmed_zs) as an extra CTC voice in both rerankers
   --tuned   : line GBR 100 trees/lr .08/subsample 1.0/leaf 5/max_features .5 ; word GBC 200 trees/depth 2/lr .1/subsample .6/leaf 10, margins sub 0 / ins 0.1
@@ -10,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
-ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
+ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -21,10 +22,16 @@ if a.pp:
     d = ROOT / "notebooks/kaggle_output_ppmed_zs"
     LR.CRALL.append("ppmed_zs"); LR.CRDIR["ppmed_zs"] = d
     LR.VOC["ppmed_zs"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+if a.pptext:   # LM-decoded text of the fine-tuned PP-OCRv6 (scripts/decode_ppocr_lm.py) as an extra reranker CANDIDATE (text), not only a CTC voice
+    import decode_test_vote_qwen_arbitrated_nway as _D
+    _d = ROOT / f"notebooks/kaggle_output_{a.ftdir}"
+    _D.ALL_CANDIDATES["ppft_lm"] = _d / "test_lm_preds.csv"
+    LR.VAL["ppft_lm"] = str(_d / "val_lm_preds.csv")
+    LR.NAMES.append("ppft_lm")
 if a.ppft:   # fine-tuned PP-OCRv6 medium (Kaggle run 1, 8 epochs), logits already in our 82-class layout
-    d = ROOT / "notebooks/kaggle_output_ppocr_ft_r1"
-    LR.CRALL.append("ppocr_ft_r1"); LR.CRDIR["ppocr_ft_r1"] = d
-    LR.VOC["ppocr_ft_r1"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+    d = ROOT / f"notebooks/kaggle_output_{a.ftdir}"
+    LR.CRALL.append(a.ftdir); LR.CRDIR[a.ftdir] = d
+    LR.VOC[a.ftdir] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
 if a.tuned:
     _G = LR.GradientBoostingRegressor
     LR.GradientBoostingRegressor = lambda **kw: _G(**({**kw, **dict(n_estimators=100, learning_rate=0.08, subsample=1.0, min_samples_leaf=5, max_features=0.5)} if kw.get("n_estimators") == 150 else kw))
@@ -39,4 +46,8 @@ if a.stage == "word":
     runpy.run_path(str(ROOT / "scripts/decode_test_word_reranker.py"), run_name="__main__")
 else:
     sys.argv = ["decode_test_vote_compliant_rerank10.py", "--pool", ",".join(LR.NAMES), "--out", a.out]
-    runpy.run_path(str(ROOT / "scripts/decode_test_vote_compliant_rerank10.py"), run_name="__main__")
+    _p = ROOT / "scripts/decode_test_vote_compliant_rerank10.py"; _src = _p.read_text(encoding="utf-8")
+    if a.pptext:     # this script keeps its OWN candidate registry: register the extra text candidate inside it
+        _m = 'BASE7 = ['; assert _src.count(_m) == 1
+        _src = _src.replace(_m, 'ALL_CANDIDATES["ppft_lm"] = ROOT / "notebooks/kaggle_output_' + a.ftdir + '/test_lm_preds.csv"\n' + _m)
+    exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
