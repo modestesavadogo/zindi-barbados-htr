@@ -1,5 +1,6 @@
 """Runs the line-stage or word-stage decode script with optional patches, without touching the scripts themselves.
   --nomc    : drop candidate `mc` (weights missing) -> 7 candidates
+  --ppft    : add the FINE-TUNED PP-OCRv6 medium logits (notebooks/kaggle_output_ppocr_ft_r1) as an extra CTC voice
   --pp      : add the zero-shot PP-OCRv6 medium logits (notebooks/kaggle_output_ppmed_zs) as an extra CTC voice in both rerankers
   --tuned   : line GBR 100 trees/lr .08/subsample 1.0/leaf 5/max_features .5 ; word GBC 200 trees/depth 2/lr .1/subsample .6/leaf 10, margins sub 0 / ins 0.1
 Usage : python scripts/run_variant.py line|word [flags] --out X.csv [--base Y.csv]     (PYTHONHASHSEED=0 recommended)"""
@@ -9,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
-ap.add_argument("--pp", action="store_true"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
+ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -20,6 +21,10 @@ if a.pp:
     d = ROOT / "notebooks/kaggle_output_ppmed_zs"
     LR.CRALL.append("ppmed_zs"); LR.CRDIR["ppmed_zs"] = d
     LR.VOC["ppmed_zs"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+if a.ppft:   # fine-tuned PP-OCRv6 medium (Kaggle run 1, 8 epochs), logits already in our 82-class layout
+    d = ROOT / "notebooks/kaggle_output_ppocr_ft_r1"
+    LR.CRALL.append("ppocr_ft_r1"); LR.CRDIR["ppocr_ft_r1"] = d
+    LR.VOC["ppocr_ft_r1"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
 if a.tuned:
     _G = LR.GradientBoostingRegressor
     LR.GradientBoostingRegressor = lambda **kw: _G(**({**kw, **dict(n_estimators=100, learning_rate=0.08, subsample=1.0, min_samples_leaf=5, max_features=0.5)} if kw.get("n_estimators") == 150 else kw))
