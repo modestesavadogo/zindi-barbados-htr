@@ -1,6 +1,6 @@
 {
-  "id": "arthurawi/barbados-ppocr-ft-r2",
-  "title": "Barbados PP-OCRv6 fine-tune run 2 (resume)",
+  "id": "arthurawi/barbados-pp-ocrv6-fine-tune-run-2",
+  "title": "Barbados PP-OCRv6 fine-tune run 2",
   "code_file": "ppocr_ft_r2.ipynb",
   "language": "python",
   "kernel_type": "notebook",
@@ -13,6 +13,6 @@
   ],
   "competition_sources": [],
   "kernel_sources": [
-    "arthurawi/barbados-ppocr-ft"
+    "arthurawi/barbados-pp-ocrv6-fine-tune-run-1"
   ]
 }

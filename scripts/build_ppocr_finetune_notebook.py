@@ -317,11 +317,12 @@ nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "Python 3", "l
 for c in CELLS:
     if c["cell_type"] == "code":
         compile("".join(c["source"]), "cell", "exec")            # syntax check every cell
-for slug, folder, sources in (("barbados-ppocr-ft", "ppocr_ft", []), ("barbados-ppocr-ft-r2", "ppocr_ft_r2", ["arthurawi/barbados-ppocr-ft"])):
+# NOTE: Kaggle derives the kernel slug from the TITLE (slugified), not from `id`: title "Barbados PP-OCRv6 fine-tune run 1" -> barbados-pp-ocrv6-fine-tune-run-1
+for slug, folder, sources in (("barbados-pp-ocrv6-fine-tune-run-1", "ppocr_ft", []), ("barbados-pp-ocrv6-fine-tune-run-2", "ppocr_ft_r2", ["arthurawi/barbados-pp-ocrv6-fine-tune-run-1"])):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(nb, indent=1), encoding="utf-8")
     (d / "kernel-metadata.json").write_text(json.dumps({
-        "id": f"arthurawi/{slug}", "title": f"Barbados PP-OCRv6 fine-tune {'run 1' if not sources else 'run 2 (resume)'}", "code_file": f"{folder}.ipynb",
+        "id": f"arthurawi/{slug}", "title": f"Barbados PP-OCRv6 fine-tune {'run 1' if not sources else 'run 2'}", "code_file": f"{folder}.ipynb",
         "language": "python", "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": ["modestesavadogomaths/barbados-htr-data"], "competition_sources": [], "kernel_sources": sources}, indent=2), encoding="utf-8")
     print("wrote", d)
