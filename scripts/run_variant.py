@@ -1,0 +1,37 @@
+"""Runs the line-stage or word-stage decode script with optional patches, without touching the scripts themselves.
+  --nomc    : drop candidate `mc` (weights missing) -> 7 candidates
+  --pp      : add the zero-shot PP-OCRv6 medium logits (notebooks/kaggle_output_ppmed_zs) as an extra CTC voice in both rerankers
+  --tuned   : line GBR 100 trees/lr .08/subsample 1.0/leaf 5/max_features .5 ; word GBC 200 trees/depth 2/lr .1/subsample .6/leaf 10, margins sub 0 / ins 0.1
+Usage : python scripts/run_variant.py line|word [flags] --out X.csv [--base Y.csv]     (PYTHONHASHSEED=0 recommended)"""
+import argparse, json, runpy, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
+ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
+ap.add_argument("--pp", action="store_true"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
+ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
+a = ap.parse_args()
+
+import rerank_lib10 as LR
+if a.nomc:
+    LR.NAMES.remove("mc")
+if a.pp:
+    d = ROOT / "notebooks/kaggle_output_ppmed_zs"
+    LR.CRALL.append("ppmed_zs"); LR.CRDIR["ppmed_zs"] = d
+    LR.VOC["ppmed_zs"] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+if a.tuned:
+    _G = LR.GradientBoostingRegressor
+    LR.GradientBoostingRegressor = lambda **kw: _G(**({**kw, **dict(n_estimators=100, learning_rate=0.08, subsample=1.0, min_samples_leaf=5, max_features=0.5)} if kw.get("n_estimators") == 150 else kw))
+if a.stage == "word":
+    import word_reranker_lib as W
+    if a.tuned:
+        _C = W.GradientBoostingClassifier
+        W.GradientBoostingClassifier = lambda **kw: _C(**{**kw, **dict(n_estimators=200, max_depth=2, learning_rate=0.1, subsample=0.6, min_samples_leaf=10)})
+        _apply = W.apply_line
+        W.apply_line = lambda ld, models, vocab, margin=0.05, kinds=W.KINDS: _apply(ld, models, vocab, margin={"sub": 0.0, "ins": 0.1}, kinds=kinds)
+    sys.argv = ["decode_test_word_reranker.py", "--out", a.out, "--base", a.base]
+    runpy.run_path(str(ROOT / "scripts/decode_test_word_reranker.py"), run_name="__main__")
+else:
+    sys.argv = ["decode_test_vote_compliant_rerank10.py", "--pool", ",".join(LR.NAMES), "--out", a.out]
+    runpy.run_path(str(ROOT / "scripts/decode_test_vote_compliant_rerank10.py"), run_name="__main__")

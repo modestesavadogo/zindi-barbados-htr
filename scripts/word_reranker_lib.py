@@ -370,7 +370,8 @@ def apply_line(ld, models, vocab, margin=0.4, kinds=KINDS):
             noop = slot["base"] if kind != "ins" else ""
             base_p = proba[options.index(noop)] if noop in options else 0.0
             best_j = int(np.argmax(proba))
-            if options[best_j] != noop and proba[best_j] > base_p + margin:
+            mg = margin[kind] if isinstance(margin, dict) else margin      # per-kind margins allowed (dict) ; float = same for all
+            if options[best_j] != noop and proba[best_j] > base_p + mg:
                 decisions.append((pos, kind, options[best_j]))
     # substitutions et suppressions (agissent sur l'index existant) : n'importe quel ordre, index stables
     for pos, kind, val in decisions:
