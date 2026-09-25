@@ -39,6 +39,7 @@ egale, le premier gagne).
 | `cand_P_v43_ppzs.csv` | v43 pipeline + zero-shot PP-OCRv6 medium (kraken 7.1, Apache-2.0, no fine-tuning) as a 7th CTC voice in both rerankers | `scripts/extract_ppocr_logits.py` + `scripts/run_variant.py line|word --pp` | **0.917683182 (NEW BEST, +0.00224 vs v43)** |
 | `cand_N_v43_nomc.csv` | v43 pipeline WITHOUT candidate `mc` (7 candidates; fully reproducible: every remaining model has saved weights) | `scripts/run_variant.py line|word --nomc` | **0.915203070** (-0.00024 vs v43: dropping mc costs ~nothing on the LB) |
 | `cand_PT_v43_pp_tuned.csv` | zero-shot PP-OCRv6 voice + CV-tuned rerankers (8 candidates) | `scripts/run_variant.py line|word --pp --tuned` | **0.918382515 (NEW BEST, +0.0029 vs v43)** |
+| `cand_NPT_v43_nomc_pp_tuned.csv` | **reproducible reference**: no `mc` (7 candidates), zero-shot PP-OCRv6 medium as extra CTC voice, CV-tuned rerankers | `scripts/run_variant.py line|word --nomc --pp --tuned` | **0.919035412 (NEW BEST, +0.00065 vs PT; every model has saved weights)** |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
