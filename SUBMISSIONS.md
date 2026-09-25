@@ -42,6 +42,7 @@ egale, le premier gagne).
 | `cand_NPT_v43_nomc_pp_tuned.csv` | **reproducible reference**: no `mc` (7 candidates), zero-shot PP-OCRv6 medium as extra CTC voice, CV-tuned rerankers | `scripts/run_variant.py line|word --nomc --pp --tuned` | **0.919035412 (NEW BEST, +0.00065 vs PT; every model has saved weights)** |
 | `cand_F2_nomc_pp_ppft_tuned.csv` | NPT + the FINE-TUNED PP-OCRv6 medium (Kaggle run 1, 8 epochs, greedy val CER 0.0639) as an additional CTC voice (zero-shot and fine-tuned voices both present) | `scripts/run_variant.py line|word --nomc --pp --ppft --tuned` | **0.919601706 (NEW BEST, +0.00057 vs NPT)** |
 | `cand_F1_nomc_ppft_tuned.csv` | NPT with the FINE-TUNED PP-OCRv6 (run 1) as the CTC voice INSTEAD of the zero-shot one (no mc, tuned) | `scripts/run_variant.py line|word --nomc --ppft --tuned` | **0.918716656** (-0.0003 vs NPT, -0.0009 vs F2: the two voices are complementary, not redundant) |
+| `cand_F3_nomc_pp_ppft_pptext_tuned.csv` | F2 + the LM-decoded text of the fine-tuned PP-OCRv6 (run 1, alpha .4 beta 1) as an EIGHTH reranker candidate | `scripts/run_variant.py line|word --nomc --pp --ppft --pptext --tuned` | **0.918538011** (-0.0011 vs F2: the text candidate HURTS) |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
