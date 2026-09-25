@@ -1,0 +1,18 @@
+{
+  "id": "arthurawi/barbados-ppocr-ft-r2",
+  "title": "Barbados PP-OCRv6 fine-tune run 2 (resume)",
+  "code_file": "ppocr_ft_r2.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "arthurawi/barbados-ppocr-ft"
+  ]
+}

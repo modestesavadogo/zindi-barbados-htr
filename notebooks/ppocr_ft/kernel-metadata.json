@@ -1,6 +1,6 @@
 {
-  "id": "ACCOUNT/barbados-ppocr-ft",
-  "title": "Barbados PP-OCRv6 fine-tune",
+  "id": "arthurawi/barbados-ppocr-ft",
+  "title": "Barbados PP-OCRv6 fine-tune run 1",
   "code_file": "ppocr_ft.ipynb",
   "language": "python",
   "kernel_type": "notebook",
