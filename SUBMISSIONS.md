@@ -37,6 +37,8 @@ egale, le premier gagne).
 | `vote4_word_reranker_v43d.csv` | DETERMINISTIC rebuild of v43 (option lists sorted, independent of PYTHONHASHSEED; identical output under seeds 1 and 2; differs from submitted v43 on 20/1374 lines, 199 lines changed vs v41) | `scripts/decode_test_word_reranker.py` (+ `scripts/word_reranker_lib.py`, run with any PYTHONHASHSEED) | **0.915273264** (-0.000173 vs v43, within noise; reference for the reproducible pipeline) |
 | `cand_T_v43_tuned.csv` | v43 pipeline with CV-tuned rerankers (line GBR 100 trees/lr .08/subsample 1.0/leaf 5/half the features; word GBC 200 trees/depth 2/lr .1/subsample .6/leaf 10, margins sub 0 / ins 0.1) | `scripts/run_variant.py line|word --tuned` | **0.915800424** (+0.00035 vs v43) |
 | `cand_P_v43_ppzs.csv` | v43 pipeline + zero-shot PP-OCRv6 medium (kraken 7.1, Apache-2.0, no fine-tuning) as a 7th CTC voice in both rerankers | `scripts/extract_ppocr_logits.py` + `scripts/run_variant.py line|word --pp` | **0.917683182 (NEW BEST, +0.00224 vs v43)** |
+| `cand_N_v43_nomc.csv` | v43 pipeline WITHOUT candidate `mc` (7 candidates; fully reproducible: every remaining model has saved weights) | `scripts/run_variant.py line|word --nomc` | **0.915203070** (-0.00024 vs v43: dropping mc costs ~nothing on the LB) |
+| `cand_PT_v43_pp_tuned.csv` | zero-shot PP-OCRv6 voice + CV-tuned rerankers (8 candidates) | `scripts/run_variant.py line|word --pp --tuned` | **0.918382515 (NEW BEST, +0.0029 vs v43)** |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
