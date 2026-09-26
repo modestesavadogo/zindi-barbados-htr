@@ -11,6 +11,7 @@ from kraken.models import load_models
 from kraken.lib.dataset.utils import ImageInputTransforms
 
 model_path, out_dir = sys.argv[1], Path(sys.argv[2]); which = sys.argv[3] if len(sys.argv) > 3 else "both"
+H = int(sys.argv[4]) if len(sys.argv) > 4 else 96      # input line height (multi-view voices: 112, 80, ...)
 out_dir.mkdir(parents=True, exist_ok=True)
 torch.set_num_threads(8)
 mm = load_models(model_path)[0]; mm.eval()
@@ -19,7 +20,7 @@ assert vocab[0] == "<blank>" and len(vocab) == 82
 cols = [0] + [int(mm.codec.encode(ch)[0]) if hasattr(mm.codec.encode(ch), "__getitem__") else int(mm.codec.encode(ch)) for ch in vocab[1:]]
 assert len(set(cols)) == 82, "label collision"
 shutil.copy("notebooks/kaggle_output_v13/vocab.json", out_dir / "vocab.json")
-tf = ImageInputTransforms(1, 96, 0, 3, 0, valid_norm=False, force_binarization=False)
+tf = ImageInputTransforms(1, H, 0, 3, 0, valid_norm=False, force_binarization=False)
 zf = zipfile.ZipFile("data/raw/images.zip")
 
 

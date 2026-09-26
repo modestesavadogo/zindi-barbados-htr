@@ -43,6 +43,9 @@ egale, le premier gagne).
 | `cand_F2_nomc_pp_ppft_tuned.csv` | NPT + the FINE-TUNED PP-OCRv6 medium (Kaggle run 1, 8 epochs, greedy val CER 0.0639) as an additional CTC voice (zero-shot and fine-tuned voices both present) | `scripts/run_variant.py line|word --nomc --pp --ppft --tuned` | **0.919601706 (NEW BEST, +0.00057 vs NPT)** |
 | `cand_F1_nomc_ppft_tuned.csv` | NPT with the FINE-TUNED PP-OCRv6 (run 1) as the CTC voice INSTEAD of the zero-shot one (no mc, tuned) | `scripts/run_variant.py line|word --nomc --ppft --tuned` | **0.918716656** (-0.0003 vs NPT, -0.0009 vs F2: the two voices are complementary, not redundant) |
 | `cand_F3_nomc_pp_ppft_pptext_tuned.csv` | F2 + the LM-decoded text of the fine-tuned PP-OCRv6 (run 1, alpha .4 beta 1) as an EIGHTH reranker candidate | `scripts/run_variant.py line|word --nomc --pp --ppft --pptext --tuned` | **0.918538011** (-0.0011 vs F2: the text candidate HURTS) |
+| `cand_F5_nomc_pp_ppft2_tuned.csv` | F2 with the run 2 PP-OCRv6 fine-tune (epoch 9, pad 16) as the fine-tuned voice | `scripts/run_variant.py line|word --nomc --pp --ppft --ftdir ppocr_ft_r2 --tuned` | **0.919433439** (-0.0002 vs F2: run 2 = run 1 as a voice) |
+| `cand_F6_nomc_pp_ppsmall_ppft_tuned.csv` | F2 + PP-OCRv6 SMALL zero-shot as a third voice | `... --pp --ppsmall --ppft --tuned` | **0.918276802** (-0.0013 vs F2: a third same-family voice hurts) |
+| `cand_F7_nomc_pp_ppft2pad0_tuned.csv` | F5 with the run 2 logits extracted with padding 0 instead of 16 | `... --ppft --ftdir ppocr_ft_r2p0 --tuned` | **0.918783320** (-0.0006 vs F5: padding 0 is worse AS A VOICE although greedy CER is ~10% lower) |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
