@@ -73,7 +73,7 @@ print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "| transfor
 if not SMOKE:
     assert torch.cuda.is_available(), "torch cannot see the GPU -- stopping before any training"
 from transformers import GotOcr2ForConditionalGeneration, AutoProcessor
-DEV = "cuda" if torch.cuda.is_available() and not SMOKE else "cpu"
+DEV = "cuda" if torch.cuda.is_available() else "cpu"      # SMOKE only shrinks data/epochs -- if a GPU is available (e.g. a GPU smoke kernel), use it
 AMP = DEV == "cuda"
 random.seed(42); np.random.seed(42); torch.manual_seed(42)
 MODEL_ID = "stepfun-ai/GOT-OCR-2.0-hf"
@@ -290,7 +290,8 @@ for c in CELLS:
 smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
 for slug, folder, n, gpu, title in (("barbados-gotocr2-lora-line-fold", "gotocr2_ft", nb, True, "Barbados Gotocr2 LoRA line fold"),
-                                    ("barbados-gotocr2-smoke-cpu", "gotocr2_smoke", smoke_nb, False, "Barbados Gotocr2 smoke cpu")):
+                                    ("barbados-gotocr2-smoke-cpu", "gotocr2_smoke", smoke_nb, False, "Barbados Gotocr2 smoke cpu"),
+                                    ("barbados-gotocr2-smoke-gpu", "gotocr2_smoke_gpu", smoke_nb, True, "Barbados Gotocr2 smoke gpu")):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
     meta = {"id": f"modestesavadogomaths/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,

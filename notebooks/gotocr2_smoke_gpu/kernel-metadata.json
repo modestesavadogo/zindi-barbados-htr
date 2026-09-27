@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-gotocr2-smoke-gpu",
+  "title": "Barbados Gotocr2 smoke gpu",
+  "code_file": "gotocr2_smoke_gpu.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

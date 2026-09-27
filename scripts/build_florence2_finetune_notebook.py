@@ -73,7 +73,7 @@ print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "| transfor
 if not SMOKE:
     assert torch.cuda.is_available(), "torch cannot see the GPU -- stopping before any training"
 from transformers import Florence2ForConditionalGeneration, AutoProcessor
-DEV = "cuda" if torch.cuda.is_available() and not SMOKE else "cpu"
+DEV = "cuda" if torch.cuda.is_available() else "cpu"      # SMOKE only shrinks data/epochs -- if a GPU is available (e.g. a GPU smoke kernel), use it
 AMP = DEV == "cuda"
 random.seed(42); np.random.seed(42); torch.manual_seed(42)
 """)
