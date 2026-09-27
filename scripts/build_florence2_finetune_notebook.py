@@ -64,6 +64,8 @@ if not SMOKE:
     assert r.returncode == 0 and r.stdout.strip(), "NO GPU visible -- refusing to run"
     print("GPU:", r.stdout.strip(), flush=True)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.17.0", "peft==0.20.0", "accelerate"], check=True)
+if not SMOKE:      # Kaggle images ship an old torchao; peft 0.20's LoRA dispatch raises ImportError just checking its version, even though we never use it
+    subprocess.run([sys.executable, "-m", "pip", "uninstall", "-q", "-y", "torchao"], check=False)
 import torch, numpy as np
 from PIL import Image
 import transformers, peft
@@ -278,7 +280,7 @@ for slug, folder, n, gpu, title in (("barbados-florence-2-lora-line-fold", "flor
                                     ("barbados-florence-2-smoke-cpu", "florence2_smoke", smoke_nb, False, "Barbados Florence-2 smoke cpu")):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
-    meta = {"id": f"OWNER/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
+    meta = {"id": f"modestesavadogomaths/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
             "enable_gpu": gpu, "enable_internet": True, "dataset_sources": ["modestesavadogomaths/barbados-htr-data"], "competition_sources": [], "kernel_sources": []}
     if gpu: meta["machine_shape"] = "NvidiaTeslaT4"
     (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
