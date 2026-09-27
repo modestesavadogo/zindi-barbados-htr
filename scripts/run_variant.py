@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
 ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ppsmall", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--dropcand", nargs="*", default=[]); ap.add_argument("--dropvoice", nargs="*", default=[]); ap.add_argument("--lseed", type=int, default=0); ap.add_argument("--wseed", type=int, default=0)
-ap.add_argument("--florence2", action="store_true")
+ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft")
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -41,8 +41,8 @@ if a.ppft:   # fine-tuned PP-OCRv6 medium (Kaggle run 1, 8 epochs), logits alrea
     d = ROOT / f"notebooks/kaggle_output_{a.ftdir}"
     LR.CRALL.append(a.ftdir); LR.CRDIR[a.ftdir] = d
     LR.VOC[a.ftdir] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
-if a.florence2:      # Florence-2 LoRA (line-folded 768x768 input), val CER 0.0465 beam-3 -- best single reader so far, no CTC logits available
-    _fd = ROOT / "notebooks/kaggle_output_florence2_ft"
+if a.florence2:      # Florence-2 LoRA (line-folded 768x768 input); no CTC logits available. --florence2dir picks run 1 (val CER 0.0465) or _r2 (0.0434, 6 epochs)
+    _fd = ROOT / f"notebooks/kaggle_output_{a.florence2dir}"
     LR.VAL["florence2"] = str(_fd / "val_preds.csv"); LR.NAMES.append("florence2")
     import decode_test_vote_qwen_arbitrated_nway as _D2
     _D2.ALL_CANDIDATES["florence2"] = _fd / "test_preds.csv"
@@ -74,5 +74,5 @@ else:
         _src = _src.replace(_m, 'ALL_CANDIDATES["ppft_lm"] = ROOT / "notebooks/kaggle_output_' + a.ftdir + '/test_lm_preds.csv"\n' + _m)
     if a.florence2:  # same: this script's ALL_CANDIDATES is its own copy, separate from decode_test_vote_qwen_arbitrated_nway's
         _m = 'BASE7 = ['; assert _src.count(_m) == 1
-        _src = _src.replace(_m, 'ALL_CANDIDATES["florence2"] = ROOT / "notebooks/kaggle_output_florence2_ft/test_preds.csv"\n' + _m)
+        _src = _src.replace(_m, 'ALL_CANDIDATES["florence2"] = ROOT / "notebooks/kaggle_output_' + a.florence2dir + '/test_preds.csv"\n' + _m)
     exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
