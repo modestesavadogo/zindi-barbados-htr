@@ -60,7 +60,8 @@ a genuinely different reader (Florence-2 LoRA fine-tune, in progress on Kaggle G
 
 ### 0.4 Reproducibility status of ens_B (2026-09-27)
 
-- F2 line+word rebuild bit-for-bit determinism: re-checked 2026-09-27 (see `STRATEGY.md`/this section's git history for the exact diff count).
+- F2 line+word rebuild bit-for-bit determinism: RE-VERIFIED 2026-09-27. `PYTHONHASHSEED=0 python scripts/run_variant.py line --nomc --pp --ppft --tuned ...` then
+  `... word ...` from a clean rebuild matches `submissions/cand_F2_nomc_pp_ppft_tuned.csv` on **0 of 1374 lines differing**. Confirmed reproducible.
 - `ens_B` itself is a pure, deterministic function of its 5 input files (`consensus_vote_words` has no randomness): reproducible as long as F1/F2/F5/F7/NPT
   are reproduced first. The remaining reproducibility risk is entirely in reproducing those 5 files (retraining the rerankers + PP-OCRv6 fine-tune +
   the VLM candidates from section 4), not in the ensembling step.
