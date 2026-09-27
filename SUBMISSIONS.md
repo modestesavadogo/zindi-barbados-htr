@@ -46,6 +46,10 @@ egale, le premier gagne).
 | `cand_F5_nomc_pp_ppft2_tuned.csv` | F2 with the run 2 PP-OCRv6 fine-tune (epoch 9, pad 16) as the fine-tuned voice | `scripts/run_variant.py line|word --nomc --pp --ppft --ftdir ppocr_ft_r2 --tuned` | **0.919433439** (-0.0002 vs F2: run 2 = run 1 as a voice) |
 | `cand_F6_nomc_pp_ppsmall_ppft_tuned.csv` | F2 + PP-OCRv6 SMALL zero-shot as a third voice | `... --pp --ppsmall --ppft --tuned` | **0.918276802** (-0.0013 vs F2: a third same-family voice hurts) |
 | `cand_F7_nomc_pp_ppft2pad0_tuned.csv` | F5 with the run 2 logits extracted with padding 0 instead of 16 | `... --ppft --ftdir ppocr_ft_r2p0 --tuned` | **0.918783320** (-0.0006 vs F5: padding 0 is worse AS A VOICE although greedy CER is ~10% lower) |
+| `ens_A_top3_majority.csv` | word-level majority vote of F2+F5+NPT (F2 = anchor and tie-break) | `scripts/build_submission_ensembles.py` | to be scored |
+| `ens_B_top5_majority.csv` | word-level majority vote of F2+F5+NPT+F7+F1 | same | to be scored |
+| `ens_C_all8_majority.csv` | word-level majority vote of all 8 scored variants (F2,F5,NPT,F7,F1,PT,F3,F6) | same | to be scored |
+| `ens_D_all8_score_weighted.csv` | as C, weights proportional to each file's leaderboard score | same | to be scored |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
