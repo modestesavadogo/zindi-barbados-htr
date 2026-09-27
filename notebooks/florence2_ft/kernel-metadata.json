@@ -1,0 +1,16 @@
+{
+  "id": "OWNER/barbados-florence-2-lora-line-fold",
+  "title": "Barbados Florence-2 LoRA line fold",
+  "code_file": "florence2_ft.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

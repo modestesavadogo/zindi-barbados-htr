@@ -12,12 +12,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
 ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ppsmall", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
+ap.add_argument("--dropcand", nargs="*", default=[]); ap.add_argument("--dropvoice", nargs="*", default=[]); ap.add_argument("--lseed", type=int, default=0); ap.add_argument("--wseed", type=int, default=0)
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
 import rerank_lib10 as LR
 if a.nomc:
     LR.NAMES.remove("mc")
+for _c in a.dropcand:      # leave-one-out variants: drop a candidate (must be applied BEFORE anything imports word_reranker_lib)
+    LR.NAMES.remove(_c)
 if a.pp:
     d = ROOT / "notebooks/kaggle_output_ppmed_zs"
     LR.CRALL.append("ppmed_zs"); LR.CRDIR["ppmed_zs"] = d
@@ -36,9 +39,14 @@ if a.ppft:   # fine-tuned PP-OCRv6 medium (Kaggle run 1, 8 epochs), logits alrea
     d = ROOT / f"notebooks/kaggle_output_{a.ftdir}"
     LR.CRALL.append(a.ftdir); LR.CRDIR[a.ftdir] = d
     LR.VOC[a.ftdir] = {c: j for j, c in enumerate(json.load(open(d / "vocab.json", encoding="utf-8")))}
+for _v in a.dropvoice:     # leave-one-out variants: drop a CTC voice (before word_reranker_lib is imported: its CTC_ORDER is built from LR.CRALL)
+    LR.CRALL.remove(_v)
 if a.tuned:
     _G = LR.GradientBoostingRegressor
     LR.GradientBoostingRegressor = lambda **kw: _G(**({**kw, **dict(n_estimators=100, learning_rate=0.08, subsample=1.0, min_samples_leaf=5, max_features=0.5)} if kw.get("n_estimators") == 150 else kw))
+if a.lseed:                # different random seeds for the line reranker's trees
+    _G2 = LR.GradientBoostingRegressor
+    LR.GradientBoostingRegressor = lambda **kw: _G2(**{**kw, "random_state": kw.get("random_state", 0) + a.lseed})
 if a.stage == "word":
     import word_reranker_lib as W
     if a.tuned:
@@ -46,6 +54,9 @@ if a.stage == "word":
         W.GradientBoostingClassifier = lambda **kw: _C(**{**kw, **dict(n_estimators=200, max_depth=2, learning_rate=0.1, subsample=0.6, min_samples_leaf=10)})
         _apply = W.apply_line
         W.apply_line = lambda ld, models, vocab, margin=0.05, kinds=W.KINDS: _apply(ld, models, vocab, margin={"sub": 0.0, "ins": 0.1}, kinds=kinds)
+    if a.wseed:            # different random seed for the word classifiers
+        _C2 = W.GradientBoostingClassifier
+        W.GradientBoostingClassifier = lambda **kw: _C2(**{**kw, "random_state": kw.get("random_state", 0) + a.wseed})
     sys.argv = ["decode_test_word_reranker.py", "--out", a.out, "--base", a.base]
     runpy.run_path(str(ROOT / "scripts/decode_test_word_reranker.py"), run_name="__main__")
 else:

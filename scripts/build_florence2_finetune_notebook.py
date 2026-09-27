@@ -1,0 +1,285 @@
+"""Kaggle notebook: LoRA fine-tune of Florence-2 (MIT; converted `florence-community/Florence-2-large`, native transformers classes) as an INDEPENDENT
+autoregressive line reader (the reranker's only text candidates so far are Qwen/TrOCR/TriDis families; CTC voices are saturated).
+
+Design (each point decided in STRATEGY.md 2026-09-27):
+  * Input: the 768x768 square is filled by LINE FOLDING (scripts/florence_fold.py): a 17:1 line is cut at low-ink columns into K pieces stacked top to
+    bottom, so the text keeps ~2.3x more resolution than a plain squash. Cut positions are jittered during training.
+  * Prompt "<OCR>", target = the raw line text (BPE, labels = tokens, -100 padding).
+  * LoRA r=32 (alpha 64) on every Linear of the vision tower and the language model (fp32 weights + fp16 autocast + GradScaler: robust, T4 has no bf16).
+  * Effective batch 16 (adaptive micro-batch on OOM), lr 2e-4 (15 warmup steps, cosine to 1% at the last step), wd 0.01, clip 1.0, gradient checkpointing.
+  * The number of epochs is CHOSEN from measured throughput (steps 5-15): large model if >=3 epochs fit in the training window, else the base model.
+  * GATE: after epoch 1 the greedy CER on a 120-line quick-val must be <= 0.45, otherwise the run stops BEFORE spending GPU time on inference.
+  * Time: watchdog hard exit 3.40 h, training must end by 2.75 h, inference latest start 3.05 h (measured from the first cell). Budget 3.5 h.
+  * Outputs: val_preds.csv (frozen 475 val lines), test_preds.csv (1374), best/last adapters, run_config.json (all hyper-parameters, per-epoch metrics).
+Smoke mode (first cell sets BARBADOS_SMOKE=1; CPU, base model, tiny data) = dry run of every code path on Kaggle CPU.
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from frozen_val_ids import FROZEN_VAL_IDS  # noqa: E402
+
+FOLD_SRC = (ROOT / "scripts" / "florence_fold.py").read_text(encoding="utf-8")
+CONST = {"@@FROZEN@@": repr(sorted(FROZEN_VAL_IDS)), "@@FOLD@@": FOLD_SRC}
+CELLS = []
+
+
+def code(src):
+    for k, v in CONST.items():
+        src = src.replace(k, v)
+    assert "@@" not in src, "unreplaced placeholder"
+    CELLS.append({"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": src.strip("\n").splitlines(keepends=True)})
+
+
+def md(src):
+    CELLS.append({"cell_type": "markdown", "metadata": {}, "source": src.strip("\n").splitlines(keepends=True)})
+
+
+md("""
+# Florence-2 LoRA fine-tune (line folding) -- 3.5 h GPU budget, epoch-1 gate
+Attach dataset `barbados-htr-data`; internet ON (pip, Hugging Face download of the MIT-licensed converted weights).
+""")
+
+code(r"""
+import os, sys, subprocess, json, time, shutil, csv, io, math, random, threading, zipfile
+from pathlib import Path
+T_START = time.time()
+def elapsed_h(): return (time.time() - T_START) / 3600
+SMOKE = bool(os.environ.get("BARBADOS_SMOKE"))          # CPU dry run only
+BUDGET_H, HARD_EXIT_H, TRAIN_END_H, INFER_LATEST_H = 3.5, 3.40, 2.75, 3.05
+GATE_CER, GATE_LINES = 0.45, 120
+LR, WD, WARMUP, EFF_BATCH, LORA_R, LORA_ALPHA = 2e-4, 0.01, 15, 16, 32, 64
+OUT = Path(os.environ.get("OUT_DIR", "/kaggle/working")); OUT.mkdir(parents=True, exist_ok=True)
+def _watchdog():
+    while True:
+        time.sleep(20)
+        if elapsed_h() > HARD_EXIT_H and not SMOKE:
+            print(f"WATCHDOG: {elapsed_h():.2f} h -- hard limit, exiting to protect the {BUDGET_H} h GPU budget", flush=True); os._exit(0)
+threading.Thread(target=_watchdog, daemon=True).start()
+print("SMOKE (CPU)" if SMOKE else "KAGGLE RUN", flush=True)
+if not SMOKE:
+    r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip(), "NO GPU visible -- refusing to run"
+    print("GPU:", r.stdout.strip(), flush=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.17.0", "peft==0.20.0", "accelerate"], check=True)
+import torch, numpy as np
+from PIL import Image
+import transformers, peft
+print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "| transformers", transformers.__version__, "| peft", peft.__version__, flush=True)
+if not SMOKE:
+    assert torch.cuda.is_available(), "torch cannot see the GPU -- stopping before any training"
+from transformers import Florence2ForConditionalGeneration, AutoProcessor
+DEV = "cuda" if torch.cuda.is_available() and not SMOKE else "cpu"
+AMP = DEV == "cuda"
+random.seed(42); np.random.seed(42); torch.manual_seed(42)
+""")
+
+md("## Line folding (scripts/florence_fold.py, embedded verbatim)")
+
+code(r"""
+@@FOLD@@
+""")
+
+md("## Data: frozen split")
+
+code(r"""
+FROZEN_VAL_IDS = set(@@FROZEN@@)
+BAD_IDS = {"79tMUVyfIdy3GzkG", "F8DYDDp2AvW9Dytw"}
+DATA_DIR = next(root for root, dirs, files in os.walk(os.environ.get("DATA_ROOT", "/kaggle/input")) if "Train.csv" in files)
+IMAGE_DIR = f"{DATA_DIR}/images"
+rows = [(r["ID"], r["Target"]) for r in csv.DictReader(open(f"{DATA_DIR}/Train.csv", encoding="utf-8-sig"))]
+train_rows = [(i, t) for i, t in rows if i not in BAD_IDS and i not in FROZEN_VAL_IDS]
+val_rows = [(i, t) for i, t in rows if i not in BAD_IDS and i in FROZEN_VAL_IDS]
+print("train", len(train_rows), "| val", len(val_rows), flush=True)
+if not SMOKE:
+    assert len(train_rows) == 3621 and len(val_rows) == 475, (len(train_rows), len(val_rows))
+assert not ({i for i, _ in train_rows} & {i for i, _ in val_rows})
+assert all(t.strip() and "\n" not in t for _, t in train_rows + val_rows)
+test_ids = [r["ID"] for r in csv.DictReader(open(f"{DATA_DIR}/Test.csv", encoding="utf-8-sig"))]
+val_rows = sorted(val_rows)
+QUICK = val_rows[:GATE_LINES]
+if SMOKE:
+    train_rows, val_rows, QUICK, test_ids = train_rows[:16], val_rows[:8], val_rows[:8], test_ids[:4]
+print("quick-val lines:", len(QUICK), "| test lines:", len(test_ids), flush=True)
+
+MODEL_LARGE, MODEL_BASE = "florence-community/Florence-2-large", "florence-community/Florence-2-base"
+""")
+
+md("## Model, dataset, training / decoding helpers")
+
+code(r"""
+def lev(a, b):
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+def score_public(preds, refs):
+    w = np.mean([lev(preds[i].split(), refs[i].split()) for i in refs]); c = np.mean([lev(list(preds[i]), list(refs[i])) for i in refs])
+    return 0.5 * (1 - w / 12) + 0.5 * (1 - c / 55)
+def cer(preds, refs): return sum(lev(list(preds[i]), list(refs[i])) for i in refs) / sum(len(refs[i]) for i in refs)
+
+class Lines(torch.utils.data.Dataset):
+    def __init__(self, ids_texts, proc, train):
+        self.items, self.proc, self.train = ids_texts, proc, train
+    def __len__(self): return len(self.items)
+    def __getitem__(self, k):
+        i, t = self.items[k]
+        rng = np.random.default_rng() if self.train else None
+        im = Image.open(f"{IMAGE_DIR}/{i}.jpg").convert("RGB")
+        if self.train:      # mild photometric + geometric jitter (the fold cuts move too)
+            from PIL import ImageEnhance
+            im = ImageEnhance.Contrast(im).enhance(rng.uniform(0.8, 1.25)); im = ImageEnhance.Brightness(im).enhance(rng.uniform(0.85, 1.15))
+        canvas, K = fold_line(im, jitter=0.02 if self.train else 0.0, rng=rng)
+        px = self.proc.image_processor(images=canvas, return_tensors="pt").pixel_values[0]
+        lab = self.proc.tokenizer(t, add_special_tokens=True).input_ids[:256] if t is not None else []
+        if lab and lab[-1] != self.proc.tokenizer.eos_token_id: lab[-1] = self.proc.tokenizer.eos_token_id
+        return i, px, lab
+
+def make_loader(items, proc, train, bs, shuffle):
+    def collate(batch):
+        ids = [b[0] for b in batch]; px = torch.stack([b[1] for b in batch]); L = max(len(b[2]) for b in batch) or 1
+        lab = torch.full((len(batch), L), -100, dtype=torch.long)
+        for r, b in enumerate(batch): lab[r, :len(b[2])] = torch.tensor(b[2], dtype=torch.long)
+        return ids, px, lab
+    return torch.utils.data.DataLoader(Lines(items, proc, train), batch_size=bs, shuffle=shuffle, drop_last=train, collate_fn=collate,
+                                       num_workers=0 if SMOKE else 3, persistent_workers=False)
+
+def build(model_id):
+    proc = AutoProcessor.from_pretrained(model_id)
+    model = Florence2ForConditionalGeneration.from_pretrained(model_id, dtype=torch.float32)      # fp32 weights + fp16 autocast
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    names = sorted({n for n, m in model.named_modules() if isinstance(m, torch.nn.Linear) and n.split(".")[-1] in
+                    {"qkv", "proj", "fc1", "fc2", "q_proj", "k_proj", "v_proj", "out_proj"}})
+    assert len(names) > 50, f"LoRA target search found only {len(names)} linears"
+    model = peft.get_peft_model(model, peft.LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=0.05, target_modules=names, bias="none"))
+    model.to(DEV); model.print_trainable_parameters()
+    dummy = Image.new("RGB", (768, 768), (255, 255, 255)); enc = proc(text=["<OCR>"], images=[dummy], return_tensors="pt")
+    prompt = (enc["input_ids"][0], enc["attention_mask"][0])
+    return proc, model, prompt
+
+@torch.no_grad()
+def decode(model, proc, prompt, items, beams, bs=16, tag=None, out_csv=None):
+    model.eval(); preds = {}; t0 = time.time()
+    for n, (ids, px, _) in enumerate(make_loader([(i, None) for i in items], proc, False, bs, False)):
+        inp = prompt[0].unsqueeze(0).repeat(len(ids), 1).to(DEV); att = prompt[1].unsqueeze(0).repeat(len(ids), 1).to(DEV)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
+            gen = model.generate(input_ids=inp, attention_mask=att, pixel_values=px.to(DEV), num_beams=beams, max_new_tokens=200, do_sample=False)
+        for i, s in zip(ids, proc.tokenizer.batch_decode(gen, skip_special_tokens=True)): preds[i] = " ".join(s.split())
+        if tag and (n + 1) % 10 == 0:
+            print(f"  {tag}: {len(preds)}/{len(items)} ({time.time() - t0:.0f}s)", flush=True)
+            if out_csv: pd_write(out_csv, preds)
+    if out_csv: pd_write(out_csv, preds)
+    return preds
+def pd_write(path, preds):
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f); w.writerow(["ID", "Target"]); [w.writerow([i, s]) for i, s in preds.items()]
+
+class SwitchToBase(Exception): pass
+""")
+
+md("## Training (epoch count from measured throughput; epoch-1 gate)")
+
+code(r"""
+RUN = {"lr": LR, "wd": WD, "warmup": WARMUP, "eff_batch": EFF_BATCH, "lora_r": LORA_R, "lora_alpha": LORA_ALPHA, "gate_cer": GATE_CER, "epochs": [],
+       "budget_h": BUDGET_H, "train_end_h": TRAIN_END_H, "smoke": SMOKE, "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__}}
+def save_run(): json.dump(RUN, open(OUT / "run_config.json", "w"), indent=1)
+
+def train(model_id, allow_switch):
+    proc, model, prompt = build(model_id)
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=LR, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
+    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else 4; total_steps = None; E = None
+    RUN.update(model=model_id, steps_per_epoch=spe); step = 0; t_mark = None; best = 9.9; stop = False
+    if SMOKE: total_steps, E = 2 * spe, 2
+    lr_at = lambda s: LR * (s + 1) / WARMUP if s < WARMUP else LR * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (s - WARMUP) / max(1, total_steps - WARMUP))))
+    ep = 0
+    while not stop and (E is None or ep < E):
+        ep += 1; model.train(); run_loss = []; t_ep = time.time()
+        for ids, px, lab in make_loader(train_items, proc, True, EFF_BATCH, True):
+            if elapsed_h() > TRAIN_END_H: print("train window over -- stopping", flush=True); stop = True; break
+            for g in opt.param_groups: g["lr"] = lr_at(step)
+            while True:
+                try:
+                    opt.zero_grad(set_to_none=True); tot = 0.0
+                    for a in range(0, len(ids), mb):
+                        n = px[a:a + mb].shape[0]
+                        inp = prompt[0].unsqueeze(0).repeat(n, 1).to(DEV); att = prompt[1].unsqueeze(0).repeat(n, 1).to(DEV)
+                        with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
+                            loss = model(input_ids=inp, attention_mask=att, pixel_values=px[a:a + mb].to(DEV), labels=lab[a:a + mb].to(DEV)).loss * (n / len(ids))
+                        scaler.scale(loss).backward(); tot += float(loss)
+                    break
+                except torch.cuda.OutOfMemoryError:
+                    opt.zero_grad(set_to_none=True); torch.cuda.empty_cache(); assert mb > 1, "OOM even at micro-batch 1"; mb //= 2; print("OOM -> micro-batch", mb, flush=True)
+            assert math.isfinite(tot), f"non-finite loss at step {step}: {tot}"
+            scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(params, 1.0); scaler.step(opt); scaler.update(); run_loss.append(tot); step += 1
+            if step % 20 == 0 or step == 1: print(f"ep {ep} step {step} loss {np.mean(run_loss[-20:]):.4f} lr {lr_at(step):.2e} mb {mb} | {elapsed_h():.2f} h", flush=True)
+            if step == 5: t_mark = time.time()
+            if step == WARMUP and E is None:                       # decide the schedule from measured throughput
+                sps = (time.time() - t_mark) / (WARMUP - 5); epoch_t = spe * sps + (60 if not SMOKE else 0) + 60
+                E = int((TRAIN_END_H - elapsed_h()) * 3600 // epoch_t); print(f"measured {sps:.2f} s/step -> ~{epoch_t / 60:.1f} min/epoch -> {E} epochs fit ({model_id})", flush=True)
+                if allow_switch and E < 3:
+                    raise SwitchToBase(f"only {E} epochs fit with the large model")
+                E = max(1, min(E, 15)); total_steps = E * spe; RUN.update(epochs_planned=E, sec_per_step=sps)
+        # ---- end of epoch (or stop): quick validation, gate, checkpoint ----
+        preds = decode(model, proc, prompt, [i for i, _ in QUICK], 1); refs = dict(QUICK); c = cer(preds, refs)
+        RUN["epochs"].append({"epoch": ep, "train_loss": float(np.mean(run_loss)) if run_loss else None, "quick_val_cer": c, "elapsed_h": elapsed_h(), "min": (time.time() - t_ep) / 60})
+        print(f"=== epoch {ep}: train loss {np.mean(run_loss):.4f} | quick-val greedy CER {c:.4f} ({len(QUICK)} lines) | {(time.time() - t_ep) / 60:.1f} min | total {elapsed_h():.2f} h", flush=True)
+        for i in list(preds)[:3]: print("   ", repr(preds[i]), "<-", repr(refs[i]), flush=True)
+        model.save_pretrained(OUT / "adapter_last")
+        if c < best: best = c; model.save_pretrained(OUT / "adapter_best"); RUN["best_epoch"], RUN["best_quick_cer"] = ep, c
+        save_run()
+        if ep == 1 and not SMOKE and (E or 0) > 1 and c > GATE_CER:
+            RUN["gate"] = f"FAILED: epoch-1 CER {c:.3f} > {GATE_CER}"; save_run(); print("GATE FAILED -- stopping before inference:", RUN["gate"], flush=True); return None
+        if ep == 1: RUN["gate"] = f"passed (CER {c:.3f})" if not SMOKE else f"smoke (CER {c:.3f}, not enforced)"
+    return proc, model, prompt
+
+try:
+    result = train(MODEL_LARGE, allow_switch=not SMOKE) if not SMOKE else train(MODEL_BASE, allow_switch=False)
+except SwitchToBase as e:
+    print("SWITCH:", e, "-> Florence-2-base", flush=True); RUN["switched_to_base"] = str(e)
+    import gc; gc.collect(); torch.cuda.empty_cache()
+    RUN["epochs"] = []; result = train(MODEL_BASE, allow_switch=False)
+""")
+
+md("## Inference: best adapter, beam 3, frozen val (475) then test (1374)")
+
+code(r"""
+if result is None:
+    print("no inference: gate failed. Total elapsed %.2f h" % elapsed_h())
+else:
+    proc, model, prompt = result
+    assert elapsed_h() < INFER_LATEST_H or SMOKE, "no time left for inference"
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+    sd = load_file(str(OUT / "adapter_best" / "adapter_model.safetensors")); print("load best adapter:", set_peft_model_state_dict(model, sd).unexpected_keys[:3], flush=True)
+    refs = dict(val_rows)
+    vp = decode(model, proc, prompt, [i for i, _ in val_rows], 3, tag="val", out_csv=OUT / "val_preds.csv")
+    print(f"VAL beam3: CER {cer(vp, refs):.4f} | public-form score {score_public(vp, refs):.5f} ({len(vp)} lines) | {elapsed_h():.2f} h", flush=True)
+    RUN["val_cer_beam3"], RUN["val_score_beam3"] = cer(vp, refs), score_public(vp, refs); save_run()
+    tp = decode(model, proc, prompt, test_ids, 3, tag="test", out_csv=OUT / "test_preds.csv")
+    assert len(tp) == len(test_ids) and all(i in tp for i in test_ids)
+    RUN["done"] = True; RUN["total_h"] = elapsed_h(); save_run()
+    print(f"DONE | test lines {len(tp)} | total elapsed {elapsed_h():.2f} h (budget {BUDGET_H} h)", flush=True)
+""")
+
+nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                                   "language_info": {"name": "python", "version": "3.11"}}, "nbformat": 4, "nbformat_minor": 5}
+for c in CELLS:
+    if c["cell_type"] == "code":
+        compile("".join(c["source"]), "cell", "exec")
+smoke_nb = json.loads(json.dumps(nb))
+smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
+for slug, folder, n, gpu, title in (("barbados-florence-2-lora-line-fold", "florence2_ft", nb, True, "Barbados Florence-2 LoRA line fold"),
+                                    ("barbados-florence-2-smoke-cpu", "florence2_smoke", smoke_nb, False, "Barbados Florence-2 smoke cpu")):
+    d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
+    (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
+    meta = {"id": f"OWNER/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
+            "enable_gpu": gpu, "enable_internet": True, "dataset_sources": ["modestesavadogomaths/barbados-htr-data"], "competition_sources": [], "kernel_sources": []}
+    if gpu: meta["machine_shape"] = "NvidiaTeslaT4"
+    (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    print("wrote", d)

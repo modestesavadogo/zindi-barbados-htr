@@ -1,0 +1,15 @@
+{
+  "id": "OWNER/barbados-florence-2-smoke-cpu",
+  "title": "Barbados Florence-2 smoke cpu",
+  "code_file": "florence2_smoke.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
