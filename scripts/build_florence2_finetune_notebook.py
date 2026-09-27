@@ -102,6 +102,19 @@ assert all(t.strip() and "\n" not in t for _, t in train_rows + val_rows)
 test_ids = [r["ID"] for r in csv.DictReader(open(f"{DATA_DIR}/Test.csv", encoding="utf-8-sig"))]
 val_rows = sorted(val_rows)
 QUICK = val_rows[:GATE_LINES]
+
+# ---- TRAIN_ON_VAL: fold (almost) all of the frozen val labels into training for one final "polish" pass. Standard practice once tuning is done --
+# still only competition training data, and the true Zindi Test set stays genuinely unseen. A small FRESH holdout is kept for live monitoring only.
+# IMPORTANT: this run's own val predictions would be LEAKED (it trained on those labels) -- val_preds.csv is NOT written; only test_preds.csv is used
+# downstream, as a new reranker CANDIDATE, while the reranker's own training keeps using an earlier (honest, non-leaked) run's val_preds.csv.
+TRAIN_ON_VAL = bool(os.environ.get("TRAIN_ON_VAL"))
+HOLDOUT_N = 60
+if TRAIN_ON_VAL:
+    _rng = random.Random(42); _shuf = list(val_rows); _rng.shuffle(_shuf)
+    HOLDOUT, FOLD_IN = _shuf[:HOLDOUT_N], _shuf[HOLDOUT_N:]
+    train_rows = train_rows + FOLD_IN
+    QUICK = HOLDOUT
+    print(f"TRAIN_ON_VAL: folded {len(FOLD_IN)} val lines into training ({len(train_rows)} total) | fresh holdout for monitoring only: {len(HOLDOUT)}", flush=True)
 if SMOKE:
     train_rows, val_rows, QUICK, test_ids = train_rows[:16], val_rows[:8], val_rows[:8], test_ids[:4]
 print("quick-val lines:", len(QUICK), "| test lines:", len(test_ids), flush=True)
@@ -210,12 +223,13 @@ md("## Training (epoch count from measured throughput; epoch-1 gate)")
 
 code(r"""
 RUN = {"lr": LR, "wd": WD, "warmup": WARMUP, "eff_batch": EFF_BATCH, "lora_r": LORA_R, "lora_alpha": LORA_ALPHA, "gate_cer": GATE_CER, "epochs": [],
-       "budget_h": BUDGET_H, "train_end_h": TRAIN_END_H, "smoke": SMOKE, "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__}}
+       "budget_h": BUDGET_H, "train_end_h": TRAIN_END_H, "smoke": SMOKE, "train_on_val": TRAIN_ON_VAL,
+       "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__}}
 def save_run(): json.dump(RUN, open(OUT / "run_config.json", "w"), indent=1)
 
 def train(model_id, allow_switch, resume_dir=None, epochs_done_prior=0):
     proc, model, prompt = build(model_id, resume_adapter_dir=resume_dir)
-    run_lr = LR / 2 if resume_dir else LR      # continuation: smaller peak LR, the adapter is already partially converged
+    run_lr = (LR / 4 if TRAIN_ON_VAL else LR / 2) if resume_dir else LR      # continuation: smaller peak LR; extra caution when folding val in
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=run_lr, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
     train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else int(os.environ.get("SMOKE_MB", 4)); total_steps = None; E = None
@@ -250,7 +264,7 @@ def train(model_id, allow_switch, resume_dir=None, epochs_done_prior=0):
                 E = int((TRAIN_END_H - elapsed_h()) * 3600 // epoch_t); print(f"measured {sps:.2f} s/step -> ~{epoch_t / 60:.1f} min/epoch -> {E} epochs fit ({model_id})", flush=True)
                 if allow_switch and E < 3:
                     raise SwitchToBase(f"only {E} epochs fit with the large model")
-                E = max(1, min(E, 15)); total_steps = E * spe; RUN.update(epochs_planned=E, sec_per_step=sps)
+                E = max(1, min(E, 2 if TRAIN_ON_VAL else 15)); total_steps = E * spe; RUN.update(epochs_planned=E, sec_per_step=sps)
         # ---- end of epoch (or stop): quick validation, gate, checkpoint ----
         preds = decode(model, proc, prompt, [i for i, _ in QUICK], 1); refs = dict(QUICK); c = cer(preds, refs)
         RUN["epochs"].append({"epoch": epochs_done_prior + ep, "train_loss": float(np.mean(run_loss)) if run_loss else None, "quick_val_cer": c, "elapsed_h": elapsed_h(), "min": (time.time() - t_ep) / 60})
@@ -288,10 +302,20 @@ else:
     from peft import set_peft_model_state_dict
     from safetensors.torch import load_file
     sd = load_file(str(OUT / "adapter_best" / "adapter_model.safetensors")); print("load best adapter:", set_peft_model_state_dict(model, sd).unexpected_keys[:3], flush=True)
-    refs = dict(val_rows)
-    vp = decode(model, proc, prompt, [i for i, _ in val_rows], 3, tag="val", out_csv=OUT / "val_preds.csv")
-    print(f"VAL beam3: CER {cer(vp, refs):.4f} | public-form score {score_public(vp, refs):.5f} ({len(vp)} lines) | {elapsed_h():.2f} h", flush=True)
-    RUN["val_cer_beam3"], RUN["val_score_beam3"] = cer(vp, refs), score_public(vp, refs); save_run()
+    if TRAIN_ON_VAL:
+        # this run trained on (almost all of) val -- its own val predictions would be LEAKED. Report ONLY on the small fresh holdout, for our own
+        # sanity; do NOT write val_preds.csv (nothing downstream should mistake this for an honest, reranker-safe val prediction file).
+        refs = dict(HOLDOUT)
+        hp = decode(model, proc, prompt, [i for i, _ in HOLDOUT], 3, tag="holdout", out_csv=OUT / "held_out_preds.csv")
+        print(f"FRESH HOLDOUT beam3 ({len(HOLDOUT)} lines, NEVER trained on): CER {cer(hp, refs):.4f} | public-form score {score_public(hp, refs):.5f} | {elapsed_h():.2f} h", flush=True)
+        RUN["holdout_cer_beam3"], RUN["holdout_score_beam3"] = cer(hp, refs), score_public(hp, refs)
+        RUN["val_preds_leaked"] = "TRAIN_ON_VAL run: val_preds.csv intentionally NOT written (would be leaked). Reuse an earlier honest run's val_preds.csv for reranker training."
+        save_run()
+    else:
+        refs = dict(val_rows)
+        vp = decode(model, proc, prompt, [i for i, _ in val_rows], 3, tag="val", out_csv=OUT / "val_preds.csv")
+        print(f"VAL beam3: CER {cer(vp, refs):.4f} | public-form score {score_public(vp, refs):.5f} ({len(vp)} lines) | {elapsed_h():.2f} h", flush=True)
+        RUN["val_cer_beam3"], RUN["val_score_beam3"] = cer(vp, refs), score_public(vp, refs); save_run()
     tp = decode(model, proc, prompt, test_ids, 3, tag="test", out_csv=OUT / "test_preds.csv")
     assert len(tp) == len(test_ids) and all(i in tp for i in test_ids)
     RUN["done"] = True; RUN["total_h"] = elapsed_h(); save_run()
@@ -305,10 +329,14 @@ for c in CELLS:
         compile("".join(c["source"]), "cell", "exec")
 smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
+r3_nb = json.loads(json.dumps(nb))
+r3_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["TRAIN_ON_VAL"] = "1"\n']})
 for slug, folder, n, gpu, title, sources in (
         ("barbados-florence-2-lora-line-fold", "florence2_ft", nb, True, "Barbados Florence-2 LoRA line fold", []),
         ("barbados-florence-2-smoke-cpu", "florence2_smoke", smoke_nb, False, "Barbados Florence-2 smoke cpu", []),
         ("barbados-florence-2-lora-line-fold-run-2", "florence2_ft_r2", nb, True, "Barbados Florence-2 LoRA line fold run 2",
+         ["modestesavadogomaths/barbados-florence-2-lora-line-fold"]),
+        ("barbados-florence-2-lora-line-fold-run-3-polish", "florence2_ft_r3", r3_nb, True, "Barbados Florence-2 LoRA line fold run 3 polish",
          ["modestesavadogomaths/barbados-florence-2-lora-line-fold"])):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
