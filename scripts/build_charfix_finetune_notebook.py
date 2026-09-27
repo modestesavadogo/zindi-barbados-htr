@@ -82,7 +82,8 @@ print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "| transfor
 if not SMOKE:
     assert torch.cuda.is_available(), "torch cannot see the GPU -- stopping before any training"
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
-AMP = DEV == "cuda"
+AMP = False    # T5/byT5 is notoriously unstable in fp16 (unlike the vision models elsewhere in this project) -- NaN loss from step 1 confirmed on
+# a real GPU run; byt5-small is only 300M params so plain fp32 is still fast enough on a T4. Do not re-enable without a numerically safer scheme (bf16).
 random.seed(42); np.random.seed(42); torch.manual_seed(42)
 MODEL_ID = "google/byt5-small"
 """)
@@ -252,7 +253,8 @@ for c in CELLS:
 smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
 for slug, folder, n, gpu, title in (("barbados-charfix-byt5-small", "charfix_ft", nb, True, "Barbados charfix byt5 small"),
-                                    ("barbados-charfix-smoke-cpu", "charfix_smoke", smoke_nb, False, "Barbados charfix smoke cpu")):
+                                    ("barbados-charfix-smoke-cpu", "charfix_smoke", smoke_nb, False, "Barbados charfix smoke cpu"),
+                                    ("barbados-charfix-smoke-gpu", "charfix_smoke_gpu", smoke_nb, True, "Barbados charfix smoke gpu")):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
     meta = {"id": f"modestesavadogomaths/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
