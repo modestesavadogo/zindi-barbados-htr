@@ -157,6 +157,8 @@ def load_csv_text(txt):
 F10_TEST = load_csv_text(@@F10TEST@@)
 FLORENCE2_VAL = load_csv_text(@@FLOVAL@@)
 PPFT_VAL = load_csv_text(@@PPFTVAL@@)
+if SMOKE:      # full-scale val/test inference (2300+ lines) would defeat the point of a quick smoke test -- shrink to a handful of lines
+    F10_TEST = dict(list(F10_TEST.items())[:8]); FLORENCE2_VAL = dict(list(FLORENCE2_VAL.items())[:8]); PPFT_VAL = dict(list(PPFT_VAL.items())[:8])
 val_ref = {i: t for i, t in rows}   # reference labels indexed by ID; the embedded prediction files' own ID sets tell us which of these are val lines
 print(f"F10 test preds: {len(F10_TEST)} | Florence2 val preds: {len(FLORENCE2_VAL)} | PPFT val preds: {len(PPFT_VAL)}", flush=True)
 """)
