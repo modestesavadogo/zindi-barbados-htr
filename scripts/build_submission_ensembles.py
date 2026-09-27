@@ -9,7 +9,8 @@ from tta import consensus_vote_words
 
 SUB = ROOT / "submissions"
 FILES = {"F2": "cand_F2_nomc_pp_ppft_tuned.csv", "F5": "cand_F5_nomc_pp_ppft2_tuned.csv", "NPT": "cand_NPT_v43_nomc_pp_tuned.csv", "F7": "cand_F7_nomc_pp_ppft2pad0_tuned.csv",
-         "F1": "cand_F1_nomc_ppft_tuned.csv", "PT": "cand_PT_v43_pp_tuned.csv", "F3": "cand_F3_nomc_pp_ppft_pptext_tuned.csv", "F6": "cand_F6_nomc_pp_ppsmall_ppft_tuned.csv"}
+         "F1": "cand_F1_nomc_ppft_tuned.csv", "PT": "cand_PT_v43_pp_tuned.csv", "F3": "cand_F3_nomc_pp_ppft_pptext_tuned.csv", "F6": "cand_F6_nomc_pp_ppsmall_ppft_tuned.csv",
+         "G1": "cand_G1_F2_minus_q3full.csv", "G2": "cand_G2_F2_minus_v8voice.csv"}
 SCORE = {"F2": 0.919602, "F5": 0.919433, "NPT": 0.919035, "F7": 0.918783, "F1": 0.918717, "PT": 0.918383, "F3": 0.918538, "F6": 0.918277}
 sample = pd.read_csv(ROOT / "data/raw/SampleSubmission.csv"); ids = list(sample.ID)
 D = {}
@@ -25,3 +26,6 @@ build(top3, [1.01, 1, 1], "ens_A_top3_majority.csv")
 build(top5, [1.01, 1, 1, 1, 1], "ens_B_top5_majority.csv")
 build(all8, [1.01] + [1] * 7, "ens_C_all8_majority.csv")
 build(all8, [1.0 + 40 * (SCORE[n] - 0.9182) for n in all8], "ens_D_all8_score_weighted.csv")
+
+build(top5 + ["G1", "G2"], [1.01] + [1] * 6, "ens_E_top5_G1G2_majority.csv")
+build(top3 + ["G1", "G2"], [1.01] + [1] * 4, "ens_F_top3_G1G2_majority.csv")

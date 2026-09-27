@@ -50,6 +50,10 @@ egale, le premier gagne).
 | `ens_B_top5_majority.csv` | word-level majority vote of F2+F5+NPT+F7+F1 | same | **0.919850410 (NEW BEST, +0.00025 vs F2)** |
 | `ens_C_all8_majority.csv` | word-level majority vote of all 8 scored variants (F2,F5,NPT,F7,F1,PT,F3,F6) | same | 0.919081771 (-0.0005: weak members dilute) |
 | `ens_D_all8_score_weighted.csv` | as C, weights proportional to each file's leaderboard score | same | 0.919234211 (-0.0004) |
+| `cand_G1_F2_minus_q3full.csv` | F2 leave-one-out: drop the `q3full` candidate | `scripts/run_variant.py --dropcand q3full` | not submitted alone |
+| `cand_G2_F2_minus_v8voice.csv` | F2 leave-one-out: drop the `v8` CTC voice | `scripts/run_variant.py --dropvoice v8` | not submitted alone |
+| `ens_E_top5_G1G2_majority.csv` | word-level majority vote of F2+F5+NPT+F7+F1+G1+G2 | `scripts/build_submission_ensembles.py` | 0.919003106 (-0.00085 vs ens_B: G1/G2 HURT the top-5 vote) |
+| `ens_F_top3_G1G2_majority.csv` | word-level majority vote of F2+F5+NPT+G1+G2 | same | 0.919210342 (-0.00023 vs ens_A: G1/G2 HURT the top-3 vote too) |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
 Commande complete : `python scripts/decode_test_vote_qwen_arbitrated_nway.py <options> --out submissions/<nom>.csv`.
