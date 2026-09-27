@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
 ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ppsmall", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--dropcand", nargs="*", default=[]); ap.add_argument("--dropvoice", nargs="*", default=[]); ap.add_argument("--lseed", type=int, default=0); ap.add_argument("--wseed", type=int, default=0)
-ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft")
+ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft"); ap.add_argument("--florence2both", action="store_true")
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -46,6 +46,11 @@ if a.florence2:      # Florence-2 LoRA (line-folded 768x768 input); no CTC logit
     LR.VAL["florence2"] = str(_fd / "val_preds.csv"); LR.NAMES.append("florence2")
     import decode_test_vote_qwen_arbitrated_nway as _D2
     _D2.ALL_CANDIDATES["florence2"] = _fd / "test_preds.csv"
+if a.florence2both:  # run 1 AND run 2 as TWO independent candidates in the SAME reranker (not a post-hoc vote of two files: that failed for F8-family variants)
+    _fd2 = ROOT / "notebooks/kaggle_output_florence2_ft_r2"
+    LR.VAL["florence2b"] = str(_fd2 / "val_preds.csv"); LR.NAMES.append("florence2b")
+    import decode_test_vote_qwen_arbitrated_nway as _D3
+    _D3.ALL_CANDIDATES["florence2b"] = _fd2 / "test_preds.csv"
 for _v in a.dropvoice:     # leave-one-out variants: drop a CTC voice (before word_reranker_lib is imported: its CTC_ORDER is built from LR.CRALL)
     LR.CRALL.remove(_v)
 if a.tuned:
@@ -75,4 +80,7 @@ else:
     if a.florence2:  # same: this script's ALL_CANDIDATES is its own copy, separate from decode_test_vote_qwen_arbitrated_nway's
         _m = 'BASE7 = ['; assert _src.count(_m) == 1
         _src = _src.replace(_m, 'ALL_CANDIDATES["florence2"] = ROOT / "notebooks/kaggle_output_' + a.florence2dir + '/test_preds.csv"\n' + _m)
+    if a.florence2both:
+        _m = 'BASE7 = ['; assert _src.count(_m) == 1
+        _src = _src.replace(_m, 'ALL_CANDIDATES["florence2b"] = ROOT / "notebooks/kaggle_output_florence2_ft_r2/test_preds.csv"\n' + _m)
     exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
