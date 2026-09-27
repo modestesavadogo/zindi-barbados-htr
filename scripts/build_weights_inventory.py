@@ -1,4 +1,4 @@
-"""Inventory of the weight files needed by the record pipeline (v43d): existence, size, sha256.
+"""Inventory of the weight files needed by the record pipeline (F2 / ens_B): existence, size, sha256.
 Writes WEIGHTS_INVENTORY.md at the project root. Run: python scripts/build_weights_inventory.py"""
 import hashlib
 import sys
@@ -30,6 +30,13 @@ ITEMS = [
      "2 epochs, seed 7; val preds from session 1, test preds from inference-only session (inf2)"),
     ("q3full", "candidate", "Qwen/Qwen3-VL-4B-Instruct (Apache 2.0)", K + "q3vl4b_full/qwen_lineage_q3vl4b_best/adapter_model.safetensors",
      "best epoch = 3"),
+    ("ppocrv6 medium (zero-shot)", "CTC voice (ppmed_zs)", "kraken PP-OCRv6 medium, Zenodo record 21788410 (Apache 2.0)", "EXTERNAL",
+     "NOT MISSING, NOT STORED LOCALLY: downloaded fresh from Zenodo at run time, used zero-shot (no fine-tuning); pinned by hash instead of a local file: "
+     "sha256 15313b51ace64cbfa81f8f6ef25ad64f04e5a6fb7f7823e67b107527bc081ac9, size 63779644 bytes (see scripts/build_ppocr_finetune_notebook.py)"),
+    ("ppocrv6 fine-tuned run 1", "CTC voice + text candidate (ppft_lm)", "kraken PP-OCRv6 medium, fine-tuned on the 3621 train lines (Apache 2.0 base)",
+     K + "ppocr_ft_r1/ppocr_ft_best.safetensors", "8 epochs of a 16-epoch cosine schedule; this is the checkpoint F2/ens_B actually use (run_variant.py default --ftdir)"),
+    ("ppocrv6 fine-tuned run 2", "not used in the record pipeline", "kraken PP-OCRv6 medium, resumed fine-tune (Apache 2.0 base)",
+     K + "ppocr_ft_r2/ppocr_ft_best.safetensors", "epochs 9-16 of the same schedule; built for comparison (F5/F7), not part of F2/ens_B"),
 ]
 
 
@@ -47,6 +54,8 @@ def sha256(p, chunk=1 << 24):
 def main():
     rows, total, missing, full = [], 0, [], []
     for name, role, base, rel, note in ITEMS:
+        if rel == "EXTERNAL":
+            rows.append(f"| {name} | {role} | {base} | *(pinned by hash, not a local file)* | - | - | {note} |"); continue
         if rel is None or not (ROOT / rel).exists():
             rows.append(f"| {name} | {role} | {base} | **MISSING** | - | - | {note} |"); missing.append(name); continue
         p = ROOT / rel; size = p.stat().st_size; total += size

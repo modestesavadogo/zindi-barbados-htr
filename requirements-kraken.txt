@@ -1,0 +1,8 @@
+# Environnement KRAKEN (venv separe, C:\kv) : entrainement/extraction PP-OCRv6 uniquement
+# (scripts/extract_ppocr_logits.py, scripts/build_ppocr_finetune_notebook.py -> notebooks Kaggle GPU).
+# Separe de requirements.txt car kraken impose ses propres versions de torch/torchvision.
+# Sur Windows, ce venv doit vivre a un chemin court (C:\kv) : le chemin par defaut dans .venv
+# depasse la limite de 260 caracteres de kraken sur certains fichiers de dependances.
+kraken==7.1.1
+torch==2.14.0
+torchvision==0.29.0

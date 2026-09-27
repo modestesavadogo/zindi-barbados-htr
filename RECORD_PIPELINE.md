@@ -1,13 +1,70 @@
-# Record Pipeline: full configuration of submission v43 (public LB 0.915446247)
+# Record Pipeline
 
-Competition: Zindi "R.O.A.D. Barbados Historic Handwriting Challenge" (closes 2026-10-04).
-Best compliant submission: `submissions/vote4_word_reranker_v43.csv`.
+Competition: Zindi "R.O.A.D. Barbados Historic Handwriting Challenge" (closes 2026-10-05).
 
 Public metric (verified against the leaderboard):
 
 ```
 score = 0.5 * (1 - word_edits_per_line / 12) + 0.5 * (1 - char_edits_per_line / 55)
 ```
+
+---
+
+## 0. CURRENT BEST (2026-09-27): `submissions/ens_B_top5_majority.csv`, public LB **0.919850410**
+
+Sections 1-10 below describe the v43 pipeline (0.915446) as originally documented; it is kept for the architecture/compliance/data-format background,
+which is still accurate. Everything past v43 is an ADDITIVE evolution of the same two-stage reranker; nothing in sections 1-6 was replaced, only extended
+(a PP-OCRv6 fine-tune added as a 9th CTC voice + text candidate, hyperparameters retuned by CV, more candidates ablated). Read this section first, then
+sections 1-6 for the parts that did not change.
+
+### 0.1 What ens_B actually is
+
+`ens_B` is a word-level majority vote of 5 already-scored submission files, all built from the SAME reranker pipeline with different candidate/voice pools:
+
+```
+F2 (0.919602) + F5 (0.919433) + NPT (0.919035) + F7 (0.918783) + F1 (0.918717)
+        -> consensus_vote_words(..., weights=[1.01, 1, 1, 1, 1])  (src/tta.py)
+        -> submissions/ens_B_top5_majority.csv     (scripts/build_submission_ensembles.py)
+```
+
+`F2` is both the best single variant and the anchor/tie-break of the vote. Rebuilding `ens_B` needs F1, F2, F5, F7, NPT to already exist as files
+(they are all in `submissions/`, gitignored; rebuild each one first if starting from a clean checkout).
+
+### 0.2 What changed since v43 (line reranker: `scripts/rerank_lib10.py` -> still current) and what F2 is
+
+- **9th CTC voice added**: PP-OCRv6 medium (kraken 7.1, Apache-2.0), both zero-shot (`ppmed_zs`, logits from `notebooks/kaggle_output_ppmed_zs`)
+  and fine-tuned on the 3621 train lines (`ppocr_ft_r1`, logits + text decode from `notebooks/kaggle_output_ppocr_ft_r1`). Adds real independent
+  CTC evidence to the line reranker's candidate-selection features (see section 5 for the feature list; the new voice's per-candidate NLL slots
+  in exactly like the 6 CRNN voices).
+- **`mc` (multicentury run 1) dropped**: weights were never saved (see section 10), so `--nomc` removes it from the candidate pool; 7 candidates remain.
+- **Hyperparameters retuned by CV** (`--tuned` flag): line `GradientBoostingRegressor` 100 trees / lr 0.08 / subsample 1.0 / min_samples_leaf 5 /
+  max_features 0.5 (was 150 trees / lr 0.03 / subsample 0.8); word `GradientBoostingClassifier` 200 trees / depth 2 / lr 0.1 / subsample 0.6 /
+  min_samples_leaf 10 (was 80 trees / lr 0.05 / subsample 0.8); word-apply margin `{"sub": 0.0, "ins": 0.1}` (was a single margin 0.05).
+- **F2 exact recipe**: 7 candidates (no mc) + PP-OCRv6 zero-shot voice + PP-OCRv6 fine-tuned voice + tuned hyperparameters. Built with
+  `scripts/run_variant.py`, which patches `rerank_lib10.py` / `word_reranker_lib.py` in place (drops/adds candidates and voices, swaps in the tuned
+  hyperparameters) rather than duplicating the reranker scripts per variant:
+  ```bash
+  PYTHONHASHSEED=0 python scripts/run_variant.py line --nomc --pp --ppft --tuned --out submissions/var_F2_line.csv
+  PYTHONHASHSEED=0 python scripts/run_variant.py word --nomc --pp --ppft --tuned --out submissions/cand_F2_nomc_pp_ppft_tuned.csv --base submissions/var_F2_line.csv
+  ```
+  F1/F5/F7/NPT/F3/F6/PT are the same recipe with one part varied (extra fine-tune round, padding, text candidate, or the v43-style pool/hyperparameters);
+  see `SUBMISSIONS.md` for the exact `run_variant.py` flags and scores of every variant, and `STRATEGY.md` for the reasoning behind each one.
+
+### 0.3 Ensembling stage (new, on top of everything above): `scripts/build_submission_ensembles.py`
+
+Word-level majority vote (`consensus_vote_words`, progressive Needleman-Wunsch alignment across files) over ALREADY-SCORED submission CSVs: no new
+model, no additional compute, pure post-hoc combination. Adding more GOOD, independent variants helps (+0.0004 LB going from 3 to 5 members); adding
+weak or redundant ones hurts (-0.0007 to -0.0009). Confirmed negative result: variants built by dropping a single candidate/voice from F2 to manufacture
+a "diverse" voter (G1/G2) made every ensemble they joined worse -- that component was a real contributor, not redundant. Real diversity has to come from
+a genuinely different reader (Florence-2 LoRA fine-tune, in progress on Kaggle GPU as of 2026-09-27), not from ablating the existing one.
+
+### 0.4 Reproducibility status of ens_B (2026-09-27)
+
+- F2 line+word rebuild bit-for-bit determinism: re-checked 2026-09-27 (see `STRATEGY.md`/this section's git history for the exact diff count).
+- `ens_B` itself is a pure, deterministic function of its 5 input files (`consensus_vote_words` has no randomness): reproducible as long as F1/F2/F5/F7/NPT
+  are reproduced first. The remaining reproducibility risk is entirely in reproducing those 5 files (retraining the rerankers + PP-OCRv6 fine-tune +
+  the VLM candidates from section 4), not in the ensembling step.
+- Registry of every file -> exact build command -> LB score: `SUBMISSIONS.md`. Weight inventory with hashes: `WEIGHTS_INVENTORY.md` / `WEIGHTS_SHA256.txt`.
 
 ---
 
