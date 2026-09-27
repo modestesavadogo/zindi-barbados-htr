@@ -64,8 +64,8 @@ if not SMOKE:
     assert r.returncode == 0 and r.stdout.strip(), "NO GPU visible -- refusing to run"
     print("GPU:", r.stdout.strip(), flush=True)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.17.0", "peft==0.20.0", "accelerate"], check=True)
-if not SMOKE:      # same Kaggle-image issue as the Florence-2 notebook: peft 0.20's LoRA dispatch raises ImportError just checking torchao's version
-    subprocess.run([sys.executable, "-m", "pip", "uninstall", "-q", "-y", "torchao"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-q", "-y", "torchao"], check=False)   # same Kaggle-image issue as the Florence-2
+# notebook: peft 0.20's LoRA dispatch raises ImportError just checking torchao's version -- affects the Kaggle CPU smoke kernel too, not just GPU
 import torch, numpy as np
 from PIL import Image
 import transformers, peft
