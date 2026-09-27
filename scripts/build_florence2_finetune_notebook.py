@@ -107,6 +107,23 @@ if SMOKE:
 print("quick-val lines:", len(QUICK), "| test lines:", len(test_ids), flush=True)
 
 MODEL_LARGE, MODEL_BASE = "florence-community/Florence-2-large", "florence-community/Florence-2-base"
+
+# ---- resume detection: a previous run's adapter (attached as a Kaggle kernel_source), or none for a fresh start ----
+if os.environ.get("RESUME_DIR"):
+    _cands = [Path(os.environ["RESUME_DIR"])]
+else:
+    _cands = [Path(r) for r, d, f in os.walk(os.environ.get("DATA_ROOT", "/kaggle/input"))
+              if "adapter_model.safetensors" in f and (Path(r).parent / "run_config.json").exists()]
+    _cands.sort(key=lambda p: p.name != "adapter_best")   # prefer adapter_best over adapter_last if both attached
+RESUME_DIR = _cands[0] if _cands else None
+RESUME_MODEL_ID = MODEL_LARGE
+if RESUME_DIR:
+    _prev_cfg = json.load(open(RESUME_DIR.parent / "run_config.json"))
+    RESUME_MODEL_ID = _prev_cfg.get("model", MODEL_LARGE); EPOCHS_DONE_PRIOR = _prev_cfg.get("epochs_done", len(_prev_cfg.get("epochs", [])))
+    print(f"RESUME: found adapter at {RESUME_DIR} (model {RESUME_MODEL_ID}, {EPOCHS_DONE_PRIOR} epochs done) -- continuing training", flush=True)
+else:
+    EPOCHS_DONE_PRIOR = 0
+    print("FRESH start: no previous adapter found under", os.environ.get("DATA_ROOT", "/kaggle/input"), flush=True)
 """)
 
 md("## Model, dataset, training / decoding helpers")
@@ -151,7 +168,7 @@ def make_loader(items, proc, train, bs, shuffle):
     return torch.utils.data.DataLoader(Lines(items, proc, train), batch_size=bs, shuffle=shuffle, drop_last=train, collate_fn=collate,
                                        num_workers=0 if SMOKE else 3, persistent_workers=False)
 
-def build(model_id):
+def build(model_id, resume_adapter_dir=None):
     proc = AutoProcessor.from_pretrained(model_id)
     model = Florence2ForConditionalGeneration.from_pretrained(model_id, dtype=torch.float32)      # fp32 weights + fp16 autocast
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -159,6 +176,11 @@ def build(model_id):
                     {"qkv", "proj", "fc1", "fc2", "q_proj", "k_proj", "v_proj", "out_proj"}})
     assert len(names) > 50, f"LoRA target search found only {len(names)} linears"
     model = peft.get_peft_model(model, peft.LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=0.05, target_modules=names, bias="none"))
+    if resume_adapter_dir is not None:          # continue training FROM a previous run's LoRA weights, not from scratch
+        from safetensors.torch import load_file
+        from peft import set_peft_model_state_dict
+        sd = load_file(str(Path(resume_adapter_dir) / "adapter_model.safetensors"))
+        print("resume: loading adapter from", resume_adapter_dir, "->", set_peft_model_state_dict(model, sd).unexpected_keys[:3], flush=True)
     model.to(DEV); model.print_trainable_parameters()
     dummy = Image.new("RGB", (768, 768), (255, 255, 255)); enc = proc(text=["<OCR>"], images=[dummy], return_tensors="pt")
     prompt = (enc["input_ids"][0], enc["attention_mask"][0])
@@ -191,14 +213,16 @@ RUN = {"lr": LR, "wd": WD, "warmup": WARMUP, "eff_batch": EFF_BATCH, "lora_r": L
        "budget_h": BUDGET_H, "train_end_h": TRAIN_END_H, "smoke": SMOKE, "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__}}
 def save_run(): json.dump(RUN, open(OUT / "run_config.json", "w"), indent=1)
 
-def train(model_id, allow_switch):
-    proc, model, prompt = build(model_id)
+def train(model_id, allow_switch, resume_dir=None, epochs_done_prior=0):
+    proc, model, prompt = build(model_id, resume_adapter_dir=resume_dir)
+    run_lr = LR / 2 if resume_dir else LR      # continuation: smaller peak LR, the adapter is already partially converged
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=LR, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
+    opt = torch.optim.AdamW(params, lr=run_lr, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
     train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else int(os.environ.get("SMOKE_MB", 4)); total_steps = None; E = None
-    RUN.update(model=model_id, steps_per_epoch=spe); step = 0; t_mark = None; best = 9.9; stop = False
+    RUN.update(model=model_id, steps_per_epoch=spe, resumed_from=str(resume_dir) if resume_dir else None, epochs_done_prior=epochs_done_prior)
+    step = 0; t_mark = None; best = 9.9; stop = False
     if SMOKE: E = int(os.environ.get("SMOKE_EPOCHS", 2)); total_steps = E * spe
-    lr_at = lambda s: LR * (s + 1) / WARMUP if s < WARMUP else LR * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (s - WARMUP) / max(1, total_steps - WARMUP))))
+    lr_at = lambda s: run_lr * (s + 1) / WARMUP if s < WARMUP else run_lr * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (s - WARMUP) / max(1, total_steps - WARMUP))))
     ep = 0
     while not stop and (E is None or ep < E):
         ep += 1; model.train(); run_loss = []; t_ep = time.time()
@@ -229,19 +253,24 @@ def train(model_id, allow_switch):
                 E = max(1, min(E, 15)); total_steps = E * spe; RUN.update(epochs_planned=E, sec_per_step=sps)
         # ---- end of epoch (or stop): quick validation, gate, checkpoint ----
         preds = decode(model, proc, prompt, [i for i, _ in QUICK], 1); refs = dict(QUICK); c = cer(preds, refs)
-        RUN["epochs"].append({"epoch": ep, "train_loss": float(np.mean(run_loss)) if run_loss else None, "quick_val_cer": c, "elapsed_h": elapsed_h(), "min": (time.time() - t_ep) / 60})
-        print(f"=== epoch {ep}: train loss {np.mean(run_loss):.4f} | quick-val greedy CER {c:.4f} ({len(QUICK)} lines) | {(time.time() - t_ep) / 60:.1f} min | total {elapsed_h():.2f} h", flush=True)
+        RUN["epochs"].append({"epoch": epochs_done_prior + ep, "train_loss": float(np.mean(run_loss)) if run_loss else None, "quick_val_cer": c, "elapsed_h": elapsed_h(), "min": (time.time() - t_ep) / 60})
+        print(f"=== epoch {epochs_done_prior + ep} (run epoch {ep}): train loss {np.mean(run_loss):.4f} | quick-val greedy CER {c:.4f} ({len(QUICK)} lines) | {(time.time() - t_ep) / 60:.1f} min | total {elapsed_h():.2f} h", flush=True)
         for i in list(preds)[:3]: print("   ", repr(preds[i]), "<-", repr(refs[i]), flush=True)
         model.save_pretrained(OUT / "adapter_last")
-        if c < best: best = c; model.save_pretrained(OUT / "adapter_best"); RUN["best_epoch"], RUN["best_quick_cer"] = ep, c
-        save_run()
-        if ep == 1 and not SMOKE and (E or 0) > 1 and c > GATE_CER:
+        if c < best: best = c; model.save_pretrained(OUT / "adapter_best"); RUN["best_epoch"], RUN["best_quick_cer"] = epochs_done_prior + ep, c
+        RUN["epochs_done"] = epochs_done_prior + ep; save_run()
+        if ep == 1 and not SMOKE and not resume_dir and (E or 0) > 1 and c > GATE_CER:
             RUN["gate"] = f"FAILED: epoch-1 CER {c:.3f} > {GATE_CER}"; save_run(); print("GATE FAILED -- stopping before inference:", RUN["gate"], flush=True); return None
-        if ep == 1: RUN["gate"] = f"passed (CER {c:.3f})" if not SMOKE else f"smoke (CER {c:.3f}, not enforced)"
+        if ep == 1: RUN["gate"] = (f"passed (CER {c:.3f})" if not SMOKE else f"smoke (CER {c:.3f}, not enforced)") if not resume_dir else f"n/a (resumed run, CER {c:.3f})"
     return proc, model, prompt
 
 try:
-    result = train(MODEL_LARGE, allow_switch=not SMOKE) if not SMOKE else train(MODEL_BASE, allow_switch=False)
+    if SMOKE:
+        result = train(MODEL_BASE, allow_switch=False, resume_dir=RESUME_DIR, epochs_done_prior=EPOCHS_DONE_PRIOR)
+    elif RESUME_DIR:
+        result = train(RESUME_MODEL_ID, allow_switch=False, resume_dir=RESUME_DIR, epochs_done_prior=EPOCHS_DONE_PRIOR)
+    else:
+        result = train(MODEL_LARGE, allow_switch=True)
 except SwitchToBase as e:
     print("SWITCH:", e, "-> Florence-2-base", flush=True); RUN["switched_to_base"] = str(e)
     import gc; gc.collect(); torch.cuda.empty_cache()
@@ -276,12 +305,15 @@ for c in CELLS:
         compile("".join(c["source"]), "cell", "exec")
 smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
-for slug, folder, n, gpu, title in (("barbados-florence-2-lora-line-fold", "florence2_ft", nb, True, "Barbados Florence-2 LoRA line fold"),
-                                    ("barbados-florence-2-smoke-cpu", "florence2_smoke", smoke_nb, False, "Barbados Florence-2 smoke cpu")):
+for slug, folder, n, gpu, title, sources in (
+        ("barbados-florence-2-lora-line-fold", "florence2_ft", nb, True, "Barbados Florence-2 LoRA line fold", []),
+        ("barbados-florence-2-smoke-cpu", "florence2_smoke", smoke_nb, False, "Barbados Florence-2 smoke cpu", []),
+        ("barbados-florence-2-lora-line-fold-run-2", "florence2_ft_r2", nb, True, "Barbados Florence-2 LoRA line fold run 2",
+         ["modestesavadogomaths/barbados-florence-2-lora-line-fold"])):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
     meta = {"id": f"modestesavadogomaths/{slug}", "title": title, "code_file": f"{folder}.ipynb", "language": "python", "kernel_type": "notebook", "is_private": True,
-            "enable_gpu": gpu, "enable_internet": True, "dataset_sources": ["modestesavadogomaths/barbados-htr-data"], "competition_sources": [], "kernel_sources": []}
+            "enable_gpu": gpu, "enable_internet": True, "dataset_sources": ["modestesavadogomaths/barbados-htr-data"], "competition_sources": [], "kernel_sources": sources}
     if gpu: meta["machine_shape"] = "NvidiaTeslaT4"
     (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print("wrote", d)

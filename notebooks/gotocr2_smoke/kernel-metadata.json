@@ -1,0 +1,15 @@
+{
+  "id": "modestesavadogomaths/barbados-gotocr2-smoke-cpu",
+  "title": "Barbados Gotocr2 smoke cpu",
+  "code_file": "gotocr2_smoke.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-florence-2-lora-line-fold-run-2",
+  "title": "Barbados Florence-2 LoRA line fold run 2",
+  "code_file": "florence2_ft_r2.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "modestesavadogomaths/barbados-florence-2-lora-line-fold"
+  ],
+  "machine_shape": "NvidiaTeslaT4"
+}
