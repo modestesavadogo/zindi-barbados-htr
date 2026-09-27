@@ -8,7 +8,7 @@ Design (each point decided in STRATEGY.md 2026-09-27):
   * LoRA r=32 (alpha 64) on every Linear of the vision tower and the language model (fp32 weights + fp16 autocast + GradScaler: robust, T4 has no bf16).
   * Effective batch 16 (adaptive micro-batch on OOM), lr 2e-4 (15 warmup steps, cosine to 1% at the last step), wd 0.01, clip 1.0, gradient checkpointing.
   * The number of epochs is CHOSEN from measured throughput (steps 5-15): large model if >=3 epochs fit in the training window, else the base model.
-  * GATE: after epoch 1 the greedy CER on a 120-line quick-val must be <= 0.45, otherwise the run stops BEFORE spending GPU time on inference.
+  * GATE: after epoch 1 the greedy CER on a 120-line quick-val must be <= 0.30, otherwise the run stops BEFORE spending GPU time on inference.
   * Time: watchdog hard exit 3.40 h, training must end by 2.75 h, inference latest start 3.05 h (measured from the first cell). Budget 3.5 h.
   * Outputs: val_preds.csv (frozen 475 val lines), test_preds.csv (1374), best/last adapters, run_config.json (all hyper-parameters, per-epoch metrics).
 Smoke mode (first cell sets BARBADOS_SMOKE=1; CPU, base model, tiny data) = dry run of every code path on Kaggle CPU.
@@ -49,7 +49,7 @@ T_START = time.time()
 def elapsed_h(): return (time.time() - T_START) / 3600
 SMOKE = bool(os.environ.get("BARBADOS_SMOKE"))          # CPU dry run only
 BUDGET_H, HARD_EXIT_H, TRAIN_END_H, INFER_LATEST_H = 3.5, 3.40, 2.75, 3.05
-GATE_CER, GATE_LINES = 0.45, 120
+GATE_CER, GATE_LINES = 0.30, 120
 LR, WD, WARMUP, EFF_BATCH, LORA_R, LORA_ALPHA = 2e-4, 0.01, 15, 16, 32, 64
 OUT = Path(os.environ.get("OUT_DIR", "/kaggle/working")); OUT.mkdir(parents=True, exist_ok=True)
 def _watchdog():
@@ -193,9 +193,9 @@ def train(model_id, allow_switch):
     proc, model, prompt = build(model_id)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=LR, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
-    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else 4; total_steps = None; E = None
+    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else int(os.environ.get("SMOKE_MB", 4)); total_steps = None; E = None
     RUN.update(model=model_id, steps_per_epoch=spe); step = 0; t_mark = None; best = 9.9; stop = False
-    if SMOKE: total_steps, E = 2 * spe, 2
+    if SMOKE: E = int(os.environ.get("SMOKE_EPOCHS", 2)); total_steps = E * spe
     lr_at = lambda s: LR * (s + 1) / WARMUP if s < WARMUP else LR * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (s - WARMUP) / max(1, total_steps - WARMUP))))
     ep = 0
     while not stop and (E is None or ep < E):
