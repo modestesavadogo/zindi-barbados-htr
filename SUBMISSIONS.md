@@ -54,6 +54,10 @@ egale, le premier gagne).
 | `cand_G2_F2_minus_v8voice.csv` | F2 leave-one-out: drop the `v8` CTC voice | `scripts/run_variant.py --dropvoice v8` | not submitted alone |
 | `ens_E_top5_G1G2_majority.csv` | word-level majority vote of F2+F5+NPT+F7+F1+G1+G2 | `scripts/build_submission_ensembles.py` | 0.919003106 (-0.00085 vs ens_B: G1/G2 HURT the top-5 vote) |
 | `ens_F_top3_G1G2_majority.csv` | word-level majority vote of F2+F5+NPT+G1+G2 | same | 0.919210342 (-0.00023 vs ens_A: G1/G2 HURT the top-3 vote too) |
+| `ens_G_top3_f8_majority.csv` | word-level majority vote of F8+F5+NPT | same | 0.919562234 (**-0.00273 vs F8 alone: ENSEMBLING F8 WITH NON-FLORENCE2 VARIANTS HURTS**) |
+| `ens_H_top5_f8_majority.csv` | word-level majority vote of F8+F5+NPT+F7+F1 | same | 0.919718789 (-0.00257 vs F8 alone, same failure mode) |
+| `ens_I_f8_f2_top5_majority.csv` | word-level majority vote of F8+F2+F5+NPT+F7+F1 | same | 0.919084261 (-0.00321 vs F8 alone, worst of the three) |
+| `cand_F8s1_seed7.csv` | F8 rebuilt with a different line/word reranker seed (`--lseed 7 --wseed 7`) | `scripts/run_variant.py ... --florence2 --lseed 7 --wseed 7` | 0.921557483 (-0.00073 vs F8: ordinary seed variance, NOT the ensembling failure above) |
 | `cand_F8_nomc_pp_ppft_florence2_tuned.csv` | F2 + Florence-2 LoRA (line-folded, own Kaggle GPU fine-tune, val CER 0.0465 beam-3) as a 9th candidate | `scripts/run_variant.py line\|word --nomc --pp --ppft --florence2 --tuned` | **0.922289467 (NEW BEST, +0.00269 vs F2, +0.00244 vs ens_B)** |
 | `vote4_qwen_arbitrated_word_v26.csv` | record, stackmix_v1, arbitrage MOT par MOT | `scripts/decode_test_vote_qwen_arbitrated_word.py` | 0.903045889 (echec, ligne entiere meilleure) |
 
