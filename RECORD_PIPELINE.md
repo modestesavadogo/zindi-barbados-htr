@@ -10,25 +10,40 @@ score = 0.5 * (1 - word_edits_per_line / 12) + 0.5 * (1 - char_edits_per_line / 
 
 ---
 
-## 0. CURRENT BEST (2026-09-27): `submissions/ens_B_top5_majority.csv`, public LB **0.919850410**
+## 0. CURRENT BEST (2026-09-28): `submissions/cand_F13_f10_plus_tta.csv`, public LB **0.923629824**
 
 Sections 1-10 below describe the v43 pipeline (0.915446) as originally documented; it is kept for the architecture/compliance/data-format background,
-which is still accurate. Everything past v43 is an ADDITIVE evolution of the same two-stage reranker; nothing in sections 1-6 was replaced, only extended
-(a PP-OCRv6 fine-tune added as a 9th CTC voice + text candidate, hyperparameters retuned by CV, more candidates ablated). Read this section first, then
-sections 1-6 for the parts that did not change.
+which is still accurate. Everything past v43 is an ADDITIVE evolution of the same two-stage reranker; nothing in sections 1-6 was replaced, only extended.
+Read this section first, then sections 1-6 for the parts that did not change.
 
-### 0.1 What ens_B actually is
+### 0.0 The single biggest lever: Florence-2, used as MULTIPLE independent reranker candidates
 
-`ens_B` is a word-level majority vote of 5 already-scored submission files, all built from the SAME reranker pipeline with different candidate/voice pools:
+F2 (0.919602, section 0.2 below) was the ceiling of the original 7-candidate + PP-OCRv6-voice pipeline. Every gain since (F2 0.9196 -> F13 0.9236,
++0.0040) came from fine-tuning Florence-2 (MIT, `florence-community/Florence-2-large`, LoRA r=32, line-folded 768x768 input, `scripts/florence_fold.py`,
+notebook `scripts/build_florence2_finetune_notebook.py`) and giving the line reranker MULTIPLE independent decodes of it as separate named candidates,
+inside the SAME learned reranker (never as a post-hoc vote of separate files -- that mechanism was tried and consistently failed, see STRATEGY.md
+2026-09-27/28 for the ens_G/H/I and F9/F11/F12 negative results):
 
+| Candidate name | Source | Cost | Landed in |
+|---|---|---|---|
+| `florence2` | run 1: 3 epochs fresh LoRA fine-tune | ~2.4h GPU | F8 (first win, 0.919602 -> 0.922289) |
+| `florence2b` | run 2: resumed from run 1, 3 more epochs (6 total) | ~2.3h GPU | F10 (0.922289 -> 0.922709; run 2 ALONE as a replacement, F9, scored WORSE -- only helps as an ADDITIONAL option) |
+| `florence2c` | SAME run-1 weights, re-decoded with a different fold jitter (`--florence2tta`) | ~20 min GPU, NO training | F13 (0.922709 -> 0.923630) |
+| `florence2d` | run 3: resumed from run 1, 2 epochs on train+val (`TRAIN_ON_VAL`, `--florence2r3`) | ~1.9h GPU | F14, testing |
+
+Lesson (confirmed 3 times): a candidate's OWN standalone quality does not predict its value as an ADDITION to the reranker's candidate pool -- run 2
+alone is more accurate than run 1 alone, but replacing run 1 with run 2 (F9) scored worse than F8; the cheap, standalone-WORSE alt-fold decode (F13)
+still improved the ensemble. What matters is giving the LEARNED per-line selector more genuinely different options, not maximizing any one option's
+raw accuracy. `run_variant.py` flags: `--florence2` (run 1), `--florence2both` (+ run 2), `--florence2tta` (+ alt-fold), `--florence2r3` (+ run 3).
+
+### 0.1 F13 exact recipe
+
+```bash
+PYTHONHASHSEED=0 python scripts/run_variant.py line --nomc --pp --ppft --florence2 --florence2both --florence2tta --tuned --out submissions/var_F13_line.csv
+PYTHONHASHSEED=0 python scripts/run_variant.py word --nomc --pp --ppft --florence2 --florence2both --florence2tta --tuned --out submissions/cand_F13_f10_plus_tta.csv --base submissions/var_F13_line.csv
 ```
-F2 (0.919602) + F5 (0.919433) + NPT (0.919035) + F7 (0.918783) + F1 (0.918717)
-        -> consensus_vote_words(..., weights=[1.01, 1, 1, 1, 1])  (src/tta.py)
-        -> submissions/ens_B_top5_majority.csv     (scripts/build_submission_ensembles.py)
-```
-
-`F2` is both the best single variant and the anchor/tie-break of the vote. Rebuilding `ens_B` needs F1, F2, F5, F7, NPT to already exist as files
-(they are all in `submissions/`, gitignored; rebuild each one first if starting from a clean checkout).
+10 candidates total: the original 7 (qwen7b, qwen7b_r2, trocr, tridis, q3vl, q3full, mc2) + PP-OCRv6 zero-shot + fine-tuned voices + 3 Florence-2
+candidates (`florence2`, `florence2b`, `florence2c`). Same tuned hyperparameters and word-reranker margin as F2 (section 0.2 below, unchanged).
 
 ### 0.2 What changed since v43 (line reranker: `scripts/rerank_lib10.py` -> still current) and what F2 is
 
@@ -53,19 +68,26 @@ F2 (0.919602) + F5 (0.919433) + NPT (0.919035) + F7 (0.918783) + F1 (0.918717)
 ### 0.3 Ensembling stage (new, on top of everything above): `scripts/build_submission_ensembles.py`
 
 Word-level majority vote (`consensus_vote_words`, progressive Needleman-Wunsch alignment across files) over ALREADY-SCORED submission CSVs: no new
-model, no additional compute, pure post-hoc combination. Adding more GOOD, independent variants helps (+0.0004 LB going from 3 to 5 members); adding
-weak or redundant ones hurts (-0.0007 to -0.0009). Confirmed negative result: variants built by dropping a single candidate/voice from F2 to manufacture
-a "diverse" voter (G1/G2) made every ensemble they joined worse -- that component was a real contributor, not redundant. Real diversity has to come from
-a genuinely different reader (Florence-2 LoRA fine-tune, in progress on Kaggle GPU as of 2026-09-27), not from ablating the existing one.
+model, no additional compute, pure post-hoc combination. This mechanism (`scripts/build_submission_ensembles.py`, `ens_A`..`ens_I`) worked ONLY while
+all members shared the same pre-Florence2 candidate pool (ens_B 0.919850, +0.0004 vs its best single member); the moment one member had Florence-2 and
+others didn't, voting FAILED consistently (ens_G/H/I, all -0.0026 to -0.0032 vs F8 alone; see STRATEGY.md 2026-09-27/28). Giving the reranker itself
+more options (section 0.0) is the mechanism that has kept working; post-hoc file-level voting of unequal-strength members is NOT used in the current
+best pipeline.
 
-### 0.4 Reproducibility status of ens_B (2026-09-27)
+### 0.4 Reproducibility status of F13 (2026-09-28)
 
-- F2 line+word rebuild bit-for-bit determinism: RE-VERIFIED 2026-09-27. `PYTHONHASHSEED=0 python scripts/run_variant.py line --nomc --pp --ppft --tuned ...` then
-  `... word ...` from a clean rebuild matches `submissions/cand_F2_nomc_pp_ppft_tuned.csv` on **0 of 1374 lines differing**. Confirmed reproducible.
-- `ens_B` itself is a pure, deterministic function of its 5 input files (`consensus_vote_words` has no randomness): reproducible as long as F1/F2/F5/F7/NPT
-  are reproduced first. The remaining reproducibility risk is entirely in reproducing those 5 files (retraining the rerankers + PP-OCRv6 fine-tune +
-  the VLM candidates from section 4), not in the ensembling step.
-- Registry of every file -> exact build command -> LB score: `SUBMISSIONS.md`. Weight inventory with hashes: `WEIGHTS_INVENTORY.md` / `WEIGHTS_SHA256.txt`.
+- F2 line+word rebuild bit-for-bit determinism: VERIFIED 2026-09-27 (0/1374 lines differ from a clean rebuild). F13 shares the identical reranker code
+  path (`run_variant.py`/`rerank_lib10.py`/`word_reranker_lib.py`, PYTHONHASHSEED=0), just with 3 more candidates registered -- the determinism fix
+  (sorted option lists, section 8) applies equally.
+- The 3 Florence-2 candidates are reproducible in the sense that matters for THIS pipeline: their weights are saved and hashed (`WEIGHTS_INVENTORY.md`),
+  and given those weights, `florence2`/`florence2b` decoding and `florence2c`'s alt-fold TTA decode are deterministic (fixed seeds, no training
+  randomness at inference time). Reproducing the WEIGHTS themselves from scratch (re-running the fine-tune notebooks) is only approximately
+  deterministic (GPU non-determinism in training, not pinned) -- for exact reproduction, ship the saved adapter weights, not just the training script.
+- `florence2d` (run 3, TRAIN_ON_VAL) intentionally has no honest val_preds.csv (would be leaked); the reranker's training-time features for this
+  candidate reuse run 1's honest val predictions as an approximate proxy (`--florence2r3`, documented in `scripts/run_variant.py`). This is a known,
+  deliberate approximation, not a bug -- flag it if F14 is ever audited.
+- Registry of every file -> exact build command -> LB score: `SUBMISSIONS.md`. Weight inventory with hashes (now includes all 3 Florence-2 adapters):
+  `WEIGHTS_INVENTORY.md` / `WEIGHTS_SHA256.txt`. Licenses and attribution: `LICENSES.md`.
 
 ---
 

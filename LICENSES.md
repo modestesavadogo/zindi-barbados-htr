@@ -2,8 +2,8 @@
 
 This project only uses pretrained base models whose license permits commercial use and redistribution of derivative
 (fine-tuned) weights, per the competition's compliance rule (see `RECORD_PIPELINE.md` section 2). All fine-tuning uses
-competition data only. This file lists every third-party model/weight actually used in the record pipeline (`ens_B`,
-public LB 0.919850410) and its exact license, so weights can be shared with attribution.
+competition data only. This file lists every third-party model/weight actually used in the record pipeline (F13,
+public LB 0.923629824) and its exact license, so weights can be shared with attribution.
 
 | Component | Base model | Publisher | License | Used as |
 |---|---|---|---|---|
@@ -13,10 +13,12 @@ public LB 0.919850410) and its exact license, so weights can be shared with attr
 | `qwen7b`, `qwen7b_r2` | Qwen/Qwen2.5-VL-7B-Instruct | Alibaba/Qwen | Apache 2.0 | candidates, LoRA fine-tuned |
 | `q3vl`, `q3full` | Qwen/Qwen3-VL-4B-Instruct | Alibaba/Qwen | Apache 2.0 | candidates, LoRA fine-tuned |
 | `ppmed_zs`, `ppocr_ft_r1` | PP-OCRv6 medium (kraken 7.1 port), Zenodo record 21788410 | kraken / PaddleOCR port | Apache 2.0 | CTC voice, zero-shot and fine-tuned |
-| Florence-2 (in progress) | florence-community/Florence-2-large (converted from microsoft/Florence-2-large) | Microsoft (converted by the community for native `transformers` support) | MIT | candidate, LoRA fine-tuned (line-folded input) |
+| `florence2`, `florence2b`, `florence2c` | florence-community/Florence-2-large (converted from microsoft/Florence-2-large) | Microsoft (converted by the community for native `transformers` support) | MIT | candidates, LoRA fine-tuned (line-folded input); THE key lever behind F13 -- see `RECORD_PIPELINE.md` section 0.0. `florence2c` reuses `florence2`'s exact weights (alt-fold decode, no retraining), so it is not a separate license/weight entry, just a separate inference pass |
 | CRNN x6 (`stackmix`, `h128`, `v13`, `v9`, `v8`, `xheight`) | none | own code | n/a | trained from scratch on competition data, no base weights |
+| `byt5` character corrector (evaluated, NOT shipped) | google/byt5-small | Google | Apache 2.0 | character-level post-editor, tested and REJECTED as a final-output post-process (F12, -0.00093 vs F10) despite real validated gains on raw single-model outputs -- see `STRATEGY.md` 2026-09-28; not part of the record pipeline |
 | MacBERTh (evaluated, not shipped) | emanjavacas/MacBERTh | Manjavacas & Fonteyn | MIT | line-level LM prior, tested and REJECTED (no measurable CV gain, see `STRATEGY.md` 2026-09-27); not part of the record pipeline, listed here only because its weights were downloaded and probed |
 | McCATMuS (evaluated, not shipped) | Kansallisarkisto/multicentury-htr-model variant used as `mccatmus_zs` | — | CC-BY 4.0 | zero-shot voice, tested and REJECTED (worse candidate selection, see `STRATEGY.md`); not part of the record pipeline |
+| GOT-OCR2.0 (evaluated, NOT trained/shipped) | stepfun-ai/GOT-OCR-2.0-hf | StepFun | Apache 2.0 | second independent reader, considered; zero-shot probe on this domain was very weak (see `STRATEGY.md` 2026-09-27); real GPU training never launched, on hold |
 
 Rejected for license reasons (never trained, never shipped):
 - Qwen2.5-VL-3B-Instruct: Qwen Research license (non-commercial) -- everything built on it in early exploration (v30, v33) was abandoned.
@@ -28,9 +30,9 @@ Rejected for license reasons (never trained, never shipped):
 > This work fine-tunes or uses zero-shot the following pretrained models, all under licenses permitting commercial use
 > and redistribution of derivatives: Qwen2.5-VL-7B-Instruct and Qwen3-VL-4B-Instruct (Apache 2.0, Alibaba/Qwen),
 > TrOCR-large-handwritten (MIT, Microsoft), the multicentury-htr-model (Apache 2.0, National Archives of Finland),
-> TRIDIS (MIT, magistermilitum), PP-OCRv6 (Apache 2.0, kraken/PaddleOCR), and, if included in the final submission,
-> Florence-2 (MIT, Microsoft / florence-community). No modification was made to any base model's license terms;
-> fine-tuning used only the competition's own training data.
+> TRIDIS (MIT, magistermilitum), PP-OCRv6 (Apache 2.0, kraken/PaddleOCR), and Florence-2 (MIT, Microsoft /
+> florence-community). No modification was made to any base model's license terms; fine-tuning used only the
+> competition's own training data.
 
 ## Pinning
 
