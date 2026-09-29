@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
 ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["line", "word"]); ap.add_argument("--nomc", action="store_true")
 ap.add_argument("--pp", action="store_true"); ap.add_argument("--ppft", action="store_true"); ap.add_argument("--pptext", action="store_true"); ap.add_argument("--ppsmall", action="store_true"); ap.add_argument("--ftdir", default="ppocr_ft_r1"); ap.add_argument("--tuned", action="store_true"); ap.add_argument("--out", required=True)
 ap.add_argument("--dropcand", nargs="*", default=[]); ap.add_argument("--dropvoice", nargs="*", default=[]); ap.add_argument("--lseed", type=int, default=0); ap.add_argument("--wseed", type=int, default=0)
-ap.add_argument("--florence2tta", action="store_true"); ap.add_argument("--florence2r3", action="store_true")
+ap.add_argument("--florence2tta", action="store_true"); ap.add_argument("--florence2r3", action="store_true"); ap.add_argument("--florence2tta2", action="store_true")
 ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft"); ap.add_argument("--florence2both", action="store_true")
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
@@ -63,6 +63,11 @@ if a.florence2r3:    # run 3 (TRAIN_ON_VAL) test output; it has NO honest val_pr
     LR.VAL["florence2d"] = str(_fd1 / "val_preds.csv"); LR.NAMES.append("florence2d")
     import decode_test_vote_qwen_arbitrated_nway as _D5
     _D5.ALL_CANDIDATES["florence2d"] = _fd4 / "test_preds.csv"
+if a.florence2tta2:  # run 2's adapter, alt-fold decode (jitter 0.10, seed 13) -- HAS its own honest val preds (unlike florence2d/run3), val CER 0.0473
+    _fd5 = ROOT / "notebooks/kaggle_output_florence2_tta2"
+    LR.VAL["florence2e"] = str(_fd5 / "val_preds.csv"); LR.NAMES.append("florence2e")
+    import decode_test_vote_qwen_arbitrated_nway as _D6
+    _D6.ALL_CANDIDATES["florence2e"] = _fd5 / "test_preds.csv"
 for _v in a.dropvoice:     # leave-one-out variants: drop a CTC voice (before word_reranker_lib is imported: its CTC_ORDER is built from LR.CRALL)
     LR.CRALL.remove(_v)
 if a.tuned:
@@ -101,4 +106,7 @@ else:
     if a.florence2r3:
         _m = 'BASE7 = ['; assert _src.count(_m) == 1
         _src = _src.replace(_m, 'ALL_CANDIDATES["florence2d"] = ROOT / "notebooks/kaggle_output_florence2_ft_r3/test_preds.csv"\n' + _m)
+    if a.florence2tta2:
+        _m = 'BASE7 = ['; assert _src.count(_m) == 1
+        _src = _src.replace(_m, 'ALL_CANDIDATES["florence2e"] = ROOT / "notebooks/kaggle_output_florence2_tta2/test_preds.csv"\n' + _m)
     exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
