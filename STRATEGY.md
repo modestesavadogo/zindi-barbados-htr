@@ -2254,3 +2254,12 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   decodes are equally valuable additions -- tta2's specific jitter/seed (0.10/13, from run 2's adapter) happens to add real decorrelated signal,
   while tta3's (0.08/23, from run 1's adapter, reusing weights already represented by florence2/florence2c) adds redundancy without benefit. F15
   remains the production best; no further Florence-2-candidate permutations are queued -- the lever is confirmed exhausted.
+- 2026-09-30: Phi-3.5-vision run 1 (1 epoch) COMPLETE: quick-val CER 0.0822 (gate passed easily), full val beam-search CER 0.0930 / score 0.8252,
+  test predictions written. Standalone quality is weaker than Florence-2's ~0.90 (expected: only 1 epoch fit in the 3.5h budget for a 4.1B model vs
+  Florence-2's 3 epochs), but honest val preds exist (no leakage) and it's a genuinely different architecture -- registered as reranker candidate
+  `phi35v` (`run_variant.py --phi35v`, `notebooks/kaggle_output_phi35vision_ft/`). Built F18 = F15's recipe + `phi35v` as a 6th candidate to test
+  whether real architectural diversity (not just another Florence-2 decode) revives the plateaued "more candidates" mechanism -- building now.
+  Per user request, extended training to 3 total epochs via the SAME cumulative-resume pattern used for Florence-2 (run 2 resumes from run 1,
+  run 3 resumes from run 2, NOT both from run 1 -- each accumulates epochs_done_prior correctly and checkpoints its own adapter_best/adapter_last).
+  Launched run 2 (`barbados-phi35vision-lora-line-fold-run-2`, https://www.kaggle.com/code/modestesavadogomaths/barbados-phi35vision-lora-line-fold-run-2).
+  Run 3 will launch once run 2 completes (needs run 2's checkpoint as a kernel_source).

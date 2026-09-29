@@ -336,7 +336,11 @@ smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
 for slug, folder, n, sources in (
         ("barbados-phi35vision-lora-line-fold", "phi35vision_ft", nb, []),
-        ("barbados-phi35vision-smoke-gpu", "phi35vision_smoke", smoke_nb, [])):
+        ("barbados-phi35vision-smoke-gpu", "phi35vision_smoke", smoke_nb, []),
+        # cumulative resume chain to reach 3 total epochs, each run checkpointed separately (same pattern as Florence-2 run 2/run 3):
+        # run 2 resumes from run 1 (1 -> 2 epochs), run 3 resumes from run 2 (2 -> 3 epochs) -- NOT both from run 1, so epochs_done_prior accumulates
+        ("barbados-phi35vision-lora-line-fold-run-2", "phi35vision_ft_r2", nb, ["modestesavadogomaths/barbados-phi35vision-lora-line-fold"]),
+        ("barbados-phi35vision-lora-line-fold-run-3", "phi35vision_ft_r3", nb, ["modestesavadogomaths/barbados-phi35vision-lora-line-fold-run-2"])):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
     meta = {"id": f"modestesavadogomaths/{slug}", "title": slug.replace("-", " ").title(), "code_file": f"{folder}.ipynb", "language": "python",

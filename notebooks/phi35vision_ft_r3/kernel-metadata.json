@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-phi35vision-lora-line-fold-run-3",
+  "title": "Barbados Phi35Vision Lora Line Fold Run 3",
+  "code_file": "phi35vision_ft_r3.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "modestesavadogomaths/barbados-phi35vision-lora-line-fold-run-2"
+  ],
+  "machine_shape": "NvidiaTeslaT4"
+}
