@@ -2247,3 +2247,10 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   little." 236/1374 lines (17.2%) differ from F15 -- confirmed genuinely distinct, not a duplicate. Local build hit an infra hiccup: the word-stage
   process needed a rerun after a background-task tracking issue, resolved cleanly with no wasted GPU time (this was pure CPU-local reranker work,
   never competed with the Phi-3.5-vision GPU job). NOT YET SCORED.
+- 2026-09-30: F17 CONFIRMED: 0.922984633 -- WORST of F13 (0.923629824)/F15 (0.923644138, best)/F16 (0.923368601)/F17. This isolates the effect
+  cleanly: tta2 specifically is what carries F15's tiny gain, not "any honest-val alt-fold decode helps a little" as previously hypothesized.
+  tta3 ALONE (replacing tta2) actively hurts vs F13's baseline (-0.00065); it only becomes harmless when riding along WITH tta2 already in the
+  pool (F16, -0.00028 vs F15 but still better than F17 alone). Updated understanding of the Florence-2-candidate mechanism: not all alt-fold TTA
+  decodes are equally valuable additions -- tta2's specific jitter/seed (0.10/13, from run 2's adapter) happens to add real decorrelated signal,
+  while tta3's (0.08/23, from run 1's adapter, reusing weights already represented by florence2/florence2c) adds redundancy without benefit. F15
+  remains the production best; no further Florence-2-candidate permutations are queued -- the lever is confirmed exhausted.
