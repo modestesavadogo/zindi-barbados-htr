@@ -2239,3 +2239,11 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   confirms the LoRA setup worked exactly as designed (all 10 target module types found: down_proj/qkv_proj/k_proj/fc1/fc2/gate_up_proj/q_proj/
   v_proj/out_proj/o_proj, r=32, alpha=64), adapters saved without error. Launched the full 3.5h fine-tune kernel
   (`barbados-phi35vision-lora-line-fold`, https://www.kaggle.com/code/modestesavadogomaths/barbados-phi35vision-lora-line-fold).
+- 2026-09-30: Built F17 (`cand_F17_f13_swap_tta3.csv`) while waiting on the Phi-3.5-vision fine-tune, per user request for another submission attempt.
+  Untested combo: F13 + `florence2f` (tta3) as the 5th candidate, SWAPPING which alt-fold decode is added instead of piling more on top -- skips
+  `florence2e`/tta2 entirely (unlike F15 which uses tta2, and F16 which uses both). Rationale: F15 (tta2 alone, val CER 0.0473 standalone) beat F13
+  by a noise-level margin; this tests whether tta3 alone (weaker standalone, val CER 0.0537) does meaningfully better or worse as the LONE 5th
+  addition, which would help disentangle whether F15's tiny gain was really about tta2 specifically or just "any 5th honest-val candidate helps a
+  little." 236/1374 lines (17.2%) differ from F15 -- confirmed genuinely distinct, not a duplicate. Local build hit an infra hiccup: the word-stage
+  process needed a rerun after a background-task tracking issue, resolved cleanly with no wasted GPU time (this was pure CPU-local reranker work,
+  never competed with the Phi-3.5-vision GPU job). NOT YET SCORED.
