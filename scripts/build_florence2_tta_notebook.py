@@ -25,6 +25,9 @@ TTA_VARIANTS = [
     # + a different jitter/seed, for genuine decorrelation from florence2/florence2b/florence2c rather than repeating run 1 again
     dict(folder="florence2_tta2", slug="barbados-florence-2-tta2-altfold", title="Barbados Florence-2 tta2 altfold",
          source="modestesavadogomaths/barbados-florence-2-lora-line-fold-run-2", jitter="0.10", seed="13"),
+    # third TTA variant: run 1's adapter again, but a THIRD distinct jitter/seed (0.06/seed7 already used for variant 1) -- for a 6th candidate
+    dict(folder="florence2_tta3", slug="barbados-florence-2-tta3-altfold", title="Barbados Florence-2 tta3 altfold",
+         source="modestesavadogomaths/barbados-florence-2-lora-line-fold", jitter="0.08", seed="23"),
 ]
 
 
