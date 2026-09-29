@@ -2263,3 +2263,7 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   run 3 resumes from run 2, NOT both from run 1 -- each accumulates epochs_done_prior correctly and checkpoints its own adapter_best/adapter_last).
   Launched run 2 (`barbados-phi35vision-lora-line-fold-run-2`, https://www.kaggle.com/code/modestesavadogomaths/barbados-phi35vision-lora-line-fold-run-2).
   Run 3 will launch once run 2 completes (needs run 2's checkpoint as a kernel_source).
+- 2026-09-30: Built F18 (`cand_F18_f15_plus_phi35v.csv`): F15 + `phi35v` (Phi-3.5-vision, 1 epoch) as a 6th candidate. Unlike F16/F17 (more
+  Florence-2 decode variants, which plateaued/hurt), this tests a genuinely DIFFERENT model architecture. Line reranker picked `phi35v` on 43/1374
+  lines -- real usage, not ignored despite its weaker standalone quality (0.8252 vs Florence-2's ~0.90). 269/1374 lines (19.6%) differ from F15.
+  NOT YET SCORED.

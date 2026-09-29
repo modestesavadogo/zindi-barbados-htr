@@ -117,3 +117,4 @@ actuel pointe sur v18. Pour regenerer v16 : `QWEN_SUB = notebooks/kaggle_output_
 
 Pas de `v10` (c'est un modele CRNN, jamais soumis seul) ni de `v25` (jamais construit). Les fichiers listes
 ci-dessus sont tous presents dans `submissions/`.
+| `cand_F18_f15_plus_phi35v.csv` | F15 + `phi35v` as a 6th candidate: Phi-3.5-vision-instruct LoRA (1 epoch, standalone val score 0.8252, weaker than any Florence-2 candidate but a genuinely DIFFERENT model architecture, not another Florence-2 decode) | `scripts/run_variant.py ... --florence2 --florence2both --florence2tta --florence2tta2 --phi35v --tuned` | built 2026-09-30, NOT YET SCORED. Tests whether real architectural diversity (vs. more Florence-2 decode variants, which plateaued) revives the "more candidates" mechanism. `phi35v` was picked by the line reranker on 43/1374 lines -- real, non-trivial usage. 269/1374 lines (19.6%) differ from F15. |
