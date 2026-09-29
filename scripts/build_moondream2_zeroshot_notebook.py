@@ -63,8 +63,8 @@ md("## Model + zero-shot OCR query")
 
 code(r"""
 model = AutoModelForCausalLM.from_pretrained(
-    "vikhyatk/moondream2", revision="2025-06-21", trust_remote_code=True, device_map={"": "cuda"}
-)
+    "vikhyatk/moondream2", revision="2025-06-21", trust_remote_code=True      # NO device_map: it triggers a caching_allocator_warmup
+).to("cuda")                                                                  # code path incompatible with Moondream2's custom model class
 print("loaded, params:", sum(p.numel() for p in model.parameters()) / 1e6, "M | elapsed", round(time.time() - t0, 1), "s", flush=True)
 
 def lev(a, b):
