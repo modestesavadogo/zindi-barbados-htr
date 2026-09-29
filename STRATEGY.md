@@ -2222,3 +2222,16 @@ record whichever (if either) beats F13's 0.923629824. If neither does, the clear
 following the same careful process (local smoke test, GPU config triple-check, honest val validation before trusting any result) used for
 Florence-2, GOT-OCR2, and the character corrector throughout this project.
 - 2026-09-30: Phi-3.5-vision-instruct (Microsoft, MIT, 4.1B, general-purpose) zero-shot probe: mean normalized char distance 0.5027, BEST of four VLM candidates probed (Florence-2 never measured zero-shot; Moondream2 0.5538; GOT-OCR2/Kosmos-2.5 ~0.93-0.94 REJECTED). Two lines came very close to correct (norm_dist 0.18-0.23) with real word-level overlap. One failure mode specific to instruct-tuned models: it REFUSED one line outright, mistaking the line-folding trick's hard segment edges for a "censor bar" ("sorry, I cannot answer this question..."). Required 2 rounds of version-pin debugging (transformers 4.49.0 broke on DynamicCache.get_max_length removed from its custom modeling code; fixed by pinning transformers==4.44.2, matching the model's original release era) -- same custom-code fragility pattern as Moondream2, but with a documented Phi-3-CookBook fine-tuning recipe unlike Moondream2's blank slate. DECISION: proceed to build a LoRA fine-tune notebook (Florence-2 design pattern: adaptive epoch count from measured throughput, epoch-1 gate, time budget guards, adaptive micro-batch) using the validated transformers==4.44.2 pin, eager attention, line-folded input.
+- 2026-09-30: `scripts/build_phi35vision_finetune_notebook.py` written. Key adaptations vs the Florence-2 recipe it's based on: (a) LoRA target
+  modules discovered via a SAFE meta-device inspection (no weights downloaded/loaded, `torch.device("meta")` + `_attn_implementation="eager"`
+  to avoid the flash-attn dispatch check) -- confirmed `qkv_proj/o_proj/gate_up_proj/down_proj` (language model) + `q_proj/k_proj/v_proj/out_proj/
+  fc1/fc2` (vision tower), `lm_head` excluded, 4146.6M total params. (b) Base weights loaded in fp16 directly, NOT fp32+autocast like Florence-2 --
+  4.1B * 4 bytes would not fit a 16GB T4 alongside gradients/activations/optimizer state; LoRA adapters stay fp32 via peft's default
+  `autocast_adapter_dtype=True` for stability. (c) No large/base model switch -- Phi-3.5-vision-instruct has no smaller sibling, so the
+  `SwitchToBase` logic from the Florence-2 script was dropped; epoch count is still chosen from measured throughput after 15 warmup steps. (d)
+  Prompt/label construction uses the two-stage pattern (processor tokenizes prompt+image to get the correctly-expanded `<|image_1|>` placeholder
+  tokens, then target tokens from a plain tokenizer call are appended and only those are unmasked) since the multimodal processor only expands the
+  placeholder correctly when given the real image. (e) Smoke mode still requires a real GPU (unlike Florence-2's CPU smoke) -- a 4.1B model forward
+  pass on CPU is impractically slow even for a handful of lines. Two kernels built: `barbados-phi35vision-smoke-gpu` (tiny data, real GPU, fast
+  dry-run of every code path) launched first; `barbados-phi35vision-lora-line-fold` (full 3.5h budget run) queued to launch only after the smoke
+  test confirms no bugs, per the project's standing discipline (verify before spending GPU hours).
