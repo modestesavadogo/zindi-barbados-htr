@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-kosmos25-zeroshot",
+  "title": "Barbados Kosmos2.5 zeroshot",
+  "code_file": "kosmos25_zeroshot.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
