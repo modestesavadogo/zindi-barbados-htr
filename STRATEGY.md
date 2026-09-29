@@ -2235,3 +2235,7 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   pass on CPU is impractically slow even for a handful of lines. Two kernels built: `barbados-phi35vision-smoke-gpu` (tiny data, real GPU, fast
   dry-run of every code path) launched first; `barbados-phi35vision-lora-line-fold` (full 3.5h budget run) queued to launch only after the smoke
   test confirms no bugs, per the project's standing discipline (verify before spending GPU hours).
+- 2026-09-30: Phi-3.5-vision smoke test (`barbados-phi35vision-smoke-gpu`) completed cleanly on Kaggle GPU -- `adapter_best/adapter_config.json`
+  confirms the LoRA setup worked exactly as designed (all 10 target module types found: down_proj/qkv_proj/k_proj/fc1/fc2/gate_up_proj/q_proj/
+  v_proj/out_proj/o_proj, r=32, alpha=64), adapters saved without error. Launched the full 3.5h fine-tune kernel
+  (`barbados-phi35vision-lora-line-fold`, https://www.kaggle.com/code/modestesavadogomaths/barbados-phi35vision-lora-line-fold).
