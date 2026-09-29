@@ -39,7 +39,7 @@ t0 = time.time()
 r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True)
 assert r.returncode == 0 and r.stdout.strip(), "NO GPU visible"
 print("GPU:", r.stdout.strip(), flush=True)
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "einops", "pyvips-binary", "pyvips"], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.17.0", "einops", "pyvips-binary", "pyvips"], check=True)
 import torch
 from transformers import AutoModelForCausalLM
 import transformers
