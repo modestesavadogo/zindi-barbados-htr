@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-phi35vision-zeroshot",
+  "title": "Barbados Phi35vision zeroshot",
+  "code_file": "phi35vision_zeroshot.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
