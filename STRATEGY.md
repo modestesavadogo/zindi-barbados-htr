@@ -2267,3 +2267,12 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   Florence-2 decode variants, which plateaued/hurt), this tests a genuinely DIFFERENT model architecture. Line reranker picked `phi35v` on 43/1374
   lines -- real usage, not ignored despite its weaker standalone quality (0.8252 vs Florence-2's ~0.90). 269/1374 lines (19.6%) differ from F15.
   NOT YET SCORED.
+- 2026-09-30: F18 CONFIRMED: 0.921425299, by far the worst score this session (-0.00222 vs F15, -0.00220 vs F13) -- a much bigger drop than any
+  candidate-count effect seen before (F16/F17 only dropped 0.0003-0.0007). Investigated for a bug: row order matches Test.csv exactly, phi35v's
+  test predictions are legitimate (sampled several, real attempted transcription, not garbled), file structure clean -- NOT a bug. Real finding:
+  phi35v at 1 epoch (standalone val score 0.8252) is a full quality tier below every candidate ever ADDED to the reranker before -- F13/F16/F17's
+  additions were all fine-tuned decodes of an already-~0.90+ model, so even a reranker mispick was still a decent line. phi35v is different: when
+  the reranker mispicked it (43/1374 lines), those mispicks were much more costly. Updated understanding: the "standalone quality doesn't predict
+  ADDED value" lesson (F14) has a floor -- it holds for candidates within roughly the same quality tier as the rest of the pool, not for a candidate
+  a full tier weaker. DECISION: hold off on further phi35v-based submissions until it reaches 2-3 epochs (runs 2/3 already in progress on Kaggle
+  GPU), then re-test -- a stronger phi35v closer to Florence-2's quality range is a fairer test of whether real architectural diversity helps.
