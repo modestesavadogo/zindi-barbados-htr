@@ -10,7 +10,11 @@ score = 0.5 * (1 - word_edits_per_line / 12) + 0.5 * (1 - char_edits_per_line / 
 
 ---
 
-## 0. CURRENT BEST (2026-09-28): `submissions/cand_F13_f10_plus_tta.csv`, public LB **0.923629824**
+## 0. CURRENT BEST (2026-09-30): `submissions/cand_F15_f13_plus_tta2.csv`, public LB **0.923644138**
+
+(F13, `submissions/cand_F13_f10_plus_tta.csv`, was 0.923629824 -- F15 edges it out by +0.0000143, essentially noise-level. F16, a 6th candidate on
+top of F15, scored WORSE at 0.923368601, confirming the "more Florence-2 candidates" mechanism has plateaued around 5 candidates -- see STRATEGY.md
+2026-09-30.)
 
 Sections 1-10 below describe the v43 pipeline (0.915446) as originally documented; it is kept for the architecture/compliance/data-format background,
 which is still accurate. Everything past v43 is an ADDITIVE evolution of the same two-stage reranker; nothing in sections 1-6 was replaced, only extended.
