@@ -140,8 +140,10 @@ def decode(items, bs=4, tag=None, out_csv=None):
         with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
             gen = model.generate(input_ids=inp.to(DEV), attention_mask=att.to(DEV), pixel_values=px.to(DEV), image_sizes=sizes.to(DEV),
                                   eos_token_id=proc.tokenizer.eos_token_id, max_new_tokens=200, do_sample=False,
-                                  no_repeat_ngram_size=3, repetition_penalty=1.3)   # guards against degenerate repeated-token loops
-                                  # (found live: one line decoded as "& & & & ..." x96, confidently mispicked by the reranker -- see STRATEGY.md 2026-10-01)
+                                  repetition_penalty=1.3)   # guards against degenerate repeated-token loops (found live: "& & & & ..." x96) --
+                                  # NOT no_repeat_ngram_size: that logits processor triggered a CUDA device-side assert with this model's custom
+                                  # cache handling (same fragility family as the earlier DynamicCache incompatibility); repetition_penalty is a
+                                  # plain per-token logit scaling with no special indexing over generation history, so it doesn't hit that path
         gen = gen[:, inp.shape[1]:]
         for i, s in zip(ids, proc.batch_decode(gen, skip_special_tokens=True)): preds[i] = " ".join(s.split())
         if tag and (n + 1) % 20 == 0:

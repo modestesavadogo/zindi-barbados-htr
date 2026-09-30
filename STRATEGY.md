@@ -2309,3 +2309,7 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   with the fix before attempting any further phi35vr2-based submissions -- this is inference-only (no retraining needed), cheap and fast.
   Process lesson: should have run the degenerate-output sanity check (simple repeated-token heuristic) on EVERY new candidate's predictions BEFORE
   proposing submissions, not just after a bad score came back -- adding this as a standing check for any future VLM candidate.
+- 2026-10-01: First fix attempt (`no_repeat_ngram_size=3` + `repetition_penalty=1.3`) FAILED: triggered a CUDA device-side assert inside the
+  no-repeat-ngram logits processor's history indexing, likely the same custom-cache fragility family as Phi-3.5-vision's earlier DynamicCache
+  incompatibility. Switched to `repetition_penalty=1.3` ALONE (a plain per-token logit scaling, no special indexing over generation history) --
+  relaunched successfully.
