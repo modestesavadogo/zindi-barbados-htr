@@ -2276,3 +2276,12 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   ADDED value" lesson (F14) has a floor -- it holds for candidates within roughly the same quality tier as the rest of the pool, not for a candidate
   a full tier weaker. DECISION: hold off on further phi35v-based submissions until it reaches 2-3 epochs (runs 2/3 already in progress on Kaggle
   GPU), then re-test -- a stronger phi35v closer to Florence-2's quality range is a fairer test of whether real architectural diversity helps.
+- 2026-09-30: Run 3 mis-fired: Kaggle refused to attach run 2 as a `kernel_source` (its status is `ERROR` from the earlier crash), so run 3 silently
+  launched FRESH instead of resuming (confirmed via log: "FRESH start", loss starting at 3.0). User stopped it manually via the Kaggle website.
+  Fix: re-uploaded run 2's salvaged checkpoint (adapter_best, complete + valid, plus run_config.json confirming epochs_done=2, val_score=0.8612)
+  as a plain Kaggle DATASET (`barbados-phi35vision-r2-checkpoint`) instead of relying on kernel_sources, which sidesteps the ERROR-status
+  restriction entirely. Built `scripts/build_phi35vision_infer_notebook.py`, an inference-only notebook (no training) that loads this dataset's
+  adapter and decodes the full 475 val + 1374 test lines fresh (run 2's own kernel only got to 1120/1374 test lines before crashing). Registered
+  `--phi35vr2` in run_variant.py as a new candidate. Launched `barbados-phi35vision-r2-infer` on Kaggle GPU. Plan once complete: build 3 submissions
+  per user request -- F19 (F15 + phi35vr2, direct analog to F18 but with the stronger epoch-2 checkpoint), F20 (F13 + phi35vr2 alone, isolates its
+  effect), F21 (F15 + phi35vr2 + tta3, 7-candidate maximal combo).

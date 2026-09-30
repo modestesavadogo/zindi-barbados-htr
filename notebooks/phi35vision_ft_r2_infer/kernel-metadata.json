@@ -1,0 +1,17 @@
+{
+  "id": "modestesavadogomaths/barbados-phi35vision-r2-infer",
+  "title": "Barbados Phi35vision R2 Infer",
+  "code_file": "phi35vision_ft_r2_infer.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-phi35vision-r2-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

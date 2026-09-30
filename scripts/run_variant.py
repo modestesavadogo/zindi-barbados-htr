@@ -17,6 +17,7 @@ ap.add_argument("--dropcand", nargs="*", default=[]); ap.add_argument("--dropvoi
 ap.add_argument("--florence2tta", action="store_true"); ap.add_argument("--florence2r3", action="store_true"); ap.add_argument("--florence2tta2", action="store_true"); ap.add_argument("--florence2tta3", action="store_true")
 ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft"); ap.add_argument("--florence2both", action="store_true")
 ap.add_argument("--phi35v", action="store_true")   # Phi-3.5-vision-instruct LoRA (line-folded input), a genuinely different model family from Florence-2
+ap.add_argument("--phi35vr2", action="store_true")  # SAME but run 2's adapter (2 epochs, val score 0.8612 vs run 1's 0.8252) -- stronger, separate candidate
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -80,6 +81,12 @@ if a.phi35v:   # Phi-3.5-vision-instruct LoRA (line-folded, 1 epoch only -- 4.1B
     LR.VAL["phi35v"] = str(_fd7 / "val_preds.csv"); LR.NAMES.append("phi35v")
     import decode_test_vote_qwen_arbitrated_nway as _D8
     _D8.ALL_CANDIDATES["phi35v"] = _fd7 / "test_preds.csv"
+if a.phi35vr2:  # run 2's adapter (2 epochs, val score 0.8612 -- meaningfully stronger than run 1's 0.8252). Test/val predictions built via a
+    # separate inference-only notebook (run 2's own kernel crashed mid-test-decode; training itself and val decode were salvaged intact)
+    _fd8 = ROOT / "notebooks/kaggle_output_phi35vision_ft_r2_infer"
+    LR.VAL["phi35vr2"] = str(_fd8 / "val_preds.csv"); LR.NAMES.append("phi35vr2")
+    import decode_test_vote_qwen_arbitrated_nway as _D9
+    _D9.ALL_CANDIDATES["phi35vr2"] = _fd8 / "test_preds.csv"
 for _v in a.dropvoice:     # leave-one-out variants: drop a CTC voice (before word_reranker_lib is imported: its CTC_ORDER is built from LR.CRALL)
     LR.CRALL.remove(_v)
 if a.tuned:
@@ -127,4 +134,7 @@ else:
     if a.phi35v:
         _m = 'BASE7 = ['; assert _src.count(_m) == 1
         _src = _src.replace(_m, 'ALL_CANDIDATES["phi35v"] = ROOT / "notebooks/kaggle_output_phi35vision_ft/test_preds.csv"\n' + _m)
+    if a.phi35vr2:
+        _m = 'BASE7 = ['; assert _src.count(_m) == 1
+        _src = _src.replace(_m, 'ALL_CANDIDATES["phi35vr2"] = ROOT / "notebooks/kaggle_output_phi35vision_ft_r2_infer/test_preds.csv"\n' + _m)
     exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
