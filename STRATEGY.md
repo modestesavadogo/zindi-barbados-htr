@@ -2293,3 +2293,19 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   - F21 = F15 + phi35vr2 + tta3 (7 candidates, the maximal combo tried this session)
   All three built successfully in parallel (CPU-only, no GPU contention), validated (1374 rows, 0 empty, genuinely distinct from their base: 15.4%,
   16.1%, 16.8% of lines differ respectively). NOT YET SCORED -- awaiting user submission.
+- 2026-10-01: F19/F20/F21 CONFIRMED: 0.899961659, 0.899675943, 0.899391116 -- all catastrophically worse than F15 (-0.024, far larger than any
+  candidate-count/quality-tier effect seen before, including F18's -0.0022). ROOT CAUSE INVESTIGATED AND FOUND: NOT a bug in the reranker pipeline
+  or the parallel-build process (confirmed via a byte-identical serial rebuild of F19 with a freshly-cleared __pycache__ -- 0/1374 lines differ,
+  ruling out race conditions or non-determinism). The real cause: `phi35vr2`'s greedy decode (no repetition penalty set) produced at least one
+  genuinely DEGENERATE output -- line `fjODbAygJXuQoAcT` decoded as "& & & & ..." repeated 96 times (399 chars vs a normal ~60-char line). This
+  exact garbage line was CONFIRMED selected by the line reranker in all three submissions (F19/F20/F21) -- the reranker, trained on only 292 val
+  lines, never encountered this failure mode and had no learned signal to distrust it. Because the public score formula
+  (0.5*(1-word_edits/12) + 0.5*(1-char_edits/55)) is NOT clamped at zero, a single line this wrong can swing deeply negative (estimated roughly
+  -6 to -7 for this one line alone) and disproportionately drag down the 1374-line average -- a mechanism NOT present in any previous candidate
+  (Florence-2 family models never produced this class of degenerate output; phi35v run 1 in F18 was weak but not degenerate).
+  LESSON: a candidate's per-line MAXIMUM possible damage matters, not just its average quality -- an unclamped scoring metric means rare
+  catastrophic failures can outweigh many small ones. FIX APPLIED: added `no_repeat_ngram_size=3, repetition_penalty=1.3` to
+  scripts/build_phi35vision_infer_notebook.py and build_phi35vision_finetune_notebook.py's decode() generate() calls. Re-running phi35vr2 inference
+  with the fix before attempting any further phi35vr2-based submissions -- this is inference-only (no retraining needed), cheap and fast.
+  Process lesson: should have run the degenerate-output sanity check (simple repeated-token heuristic) on EVERY new candidate's predictions BEFORE
+  proposing submissions, not just after a bad score came back -- adding this as a standing check for any future VLM candidate.
