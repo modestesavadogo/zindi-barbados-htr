@@ -2285,3 +2285,5 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   `--phi35vr2` in run_variant.py as a new candidate. Launched `barbados-phi35vision-r2-infer` on Kaggle GPU. Plan once complete: build 3 submissions
   per user request -- F19 (F15 + phi35vr2, direct analog to F18 but with the stronger epoch-2 checkpoint), F20 (F13 + phi35vr2 alone, isolates its
   effect), F21 (F15 + phi35vr2 + tta3, 7-candidate maximal combo).
+- 2026-09-30: Per user decision, run 3 (epoch 3) is CANCELLED -- not pursuing a 3rd epoch, suspected diminishing/no positive returns. Stopping at
+  run 2 (2 epochs, val score 0.8612). Proceeding directly to building F19/F20/F21 from run 2's checkpoint once the inference-completion job finishes.
