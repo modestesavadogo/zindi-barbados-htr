@@ -2287,3 +2287,9 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   effect), F21 (F15 + phi35vr2 + tta3, 7-candidate maximal combo).
 - 2026-09-30: Per user decision, run 3 (epoch 3) is CANCELLED -- not pursuing a 3rd epoch, suspected diminishing/no positive returns. Stopping at
   run 2 (2 epochs, val score 0.8612). Proceeding directly to building F19/F20/F21 from run 2's checkpoint once the inference-completion job finishes.
+- 2026-09-30: Built F19/F20/F21 from run 2's completed checkpoint (`phi35vr2`, val score 0.8612), per user request for 3 submissions:
+  - F19 = F15 + phi35vr2 (direct re-test of F18's question with the stronger epoch-2 checkpoint instead of epoch-1's 0.8252)
+  - F20 = F13 + phi35vr2 alone, no tta2 (isolates phi35vr2's own effect, same method that separated tta2 from tta3)
+  - F21 = F15 + phi35vr2 + tta3 (7 candidates, the maximal combo tried this session)
+  All three built successfully in parallel (CPU-only, no GPU contention), validated (1374 rows, 0 empty, genuinely distinct from their base: 15.4%,
+  16.1%, 16.8% of lines differ respectively). NOT YET SCORED -- awaiting user submission.
