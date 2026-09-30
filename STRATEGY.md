@@ -2313,3 +2313,11 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   no-repeat-ngram logits processor's history indexing, likely the same custom-cache fragility family as Phi-3.5-vision's earlier DynamicCache
   incompatibility. Switched to `repetition_penalty=1.3` ALONE (a plain per-token logit scaling, no special indexing over generation history) --
   relaunched successfully.
+- 2026-10-01: Second fix attempt ALSO FAILED: `repetition_penalty=1.3` alone (without no_repeat_ngram_size) also triggered a CUDA device-side
+  assert, this time at `torch.argmax(next_token_scores, ...)` after ~393s (further into decode than the first crash) -- confirms this model's
+  custom generation code is fragile to ANY modified logits processor in fp16, not just the ngram-blocker specifically. Reverted both notebooks'
+  generate() calls to the original (known-working, unmodified) form. FINAL FIX: sanitize post-hoc instead, locally, no GPU needed --
+  `scripts/sanitize_degenerate_preds.py` detects a line where one token accounts for >40% of all tokens (min 6 tokens, avoids false positives on
+  short genuinely-repetitive text) and COLLAPSES consecutive duplicates (not blanking to empty, which risked crashing downstream feature code that
+  divides by text length) -- the known "& & & & ..." x96 line collapsed cleanly to "&". Applied to the already-good first inference run's
+  test_preds.csv (only 1/1374 lines affected; val_preds.csv had zero degenerate lines). Rebuilding F19/F20/F21 with the sanitized candidate.

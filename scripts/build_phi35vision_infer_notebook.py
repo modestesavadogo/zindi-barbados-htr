@@ -139,11 +139,11 @@ def decode(items, bs=4, tag=None, out_csv=None):
     for n, (ids, inp, att, px, sizes) in enumerate(make_loader(items, proc, bs)):
         with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
             gen = model.generate(input_ids=inp.to(DEV), attention_mask=att.to(DEV), pixel_values=px.to(DEV), image_sizes=sizes.to(DEV),
-                                  eos_token_id=proc.tokenizer.eos_token_id, max_new_tokens=200, do_sample=False,
-                                  repetition_penalty=1.3)   # guards against degenerate repeated-token loops (found live: "& & & & ..." x96) --
-                                  # NOT no_repeat_ngram_size: that logits processor triggered a CUDA device-side assert with this model's custom
-                                  # cache handling (same fragility family as the earlier DynamicCache incompatibility); repetition_penalty is a
-                                  # plain per-token logit scaling with no special indexing over generation history, so it doesn't hit that path
+                                  eos_token_id=proc.tokenizer.eos_token_id, max_new_tokens=200, do_sample=False)
+            # NOTE: do NOT add no_repeat_ngram_size or repetition_penalty here -- BOTH triggered a CUDA device-side assert on this model in fp16
+            # (tried and reverted, STRATEGY.md 2026-10-01). This model's custom generation code is fragile to any modified logits processor.
+            # The rare degenerate repeated-token output ("& & & & ..." x96, one line out of 1374) is instead sanitized POST-HOC, locally, no GPU
+            # needed -- see scripts/sanitize_degenerate_preds.py, run after this notebook produces its raw predictions.
         gen = gen[:, inp.shape[1]:]
         for i, s in zip(ids, proc.batch_decode(gen, skip_special_tokens=True)): preds[i] = " ".join(s.split())
         if tag and (n + 1) % 20 == 0:
