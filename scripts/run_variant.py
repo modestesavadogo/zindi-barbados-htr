@@ -18,6 +18,8 @@ ap.add_argument("--florence2tta", action="store_true"); ap.add_argument("--flore
 ap.add_argument("--florence2", action="store_true"); ap.add_argument("--florence2dir", default="florence2_ft"); ap.add_argument("--florence2both", action="store_true")
 ap.add_argument("--phi35v", action="store_true")   # Phi-3.5-vision-instruct LoRA (line-folded input), a genuinely different model family from Florence-2
 ap.add_argument("--phi35vr2", action="store_true")  # SAME but run 2's adapter (2 epochs, val score 0.8612 vs run 1's 0.8252) -- stronger, separate candidate
+ap.add_argument("--internvl35", action="store_true")  # InternVL3.5-2B LoRA (native transformers, line-folded), 4 epochs, val score 0.8660 (BEST
+# standalone VLM this session, after sanitizing degenerate repeated-token/phrase decodes -- scripts/sanitize_degenerate_preds.py)
 ap.add_argument("--base", default="submissions/vote4_compliant_rerank_ctc8_v41.csv")
 a = ap.parse_args()
 
@@ -87,6 +89,11 @@ if a.phi35vr2:  # run 2's adapter (2 epochs, val score 0.8612 -- meaningfully st
     LR.VAL["phi35vr2"] = str(_fd8 / "val_preds.csv"); LR.NAMES.append("phi35vr2")
     import decode_test_vote_qwen_arbitrated_nway as _D9
     _D9.ALL_CANDIDATES["phi35vr2"] = _fd8 / "test_preds.csv"
+if a.internvl35:  # InternVL3.5-2B, 4 epochs, native transformers integration -- val/test sanitized (4 degenerate lines/1374 collapsed)
+    _fd9 = ROOT / "notebooks/kaggle_output_internvl35_ft_infer"
+    LR.VAL["internvl35"] = str(_fd9 / "val_preds.csv"); LR.NAMES.append("internvl35")
+    import decode_test_vote_qwen_arbitrated_nway as _D10
+    _D10.ALL_CANDIDATES["internvl35"] = _fd9 / "test_preds.csv"
 for _v in a.dropvoice:     # leave-one-out variants: drop a CTC voice (before word_reranker_lib is imported: its CTC_ORDER is built from LR.CRALL)
     LR.CRALL.remove(_v)
 if a.tuned:
@@ -137,4 +144,7 @@ else:
     if a.phi35vr2:
         _m = 'BASE7 = ['; assert _src.count(_m) == 1
         _src = _src.replace(_m, 'ALL_CANDIDATES["phi35vr2"] = ROOT / "notebooks/kaggle_output_phi35vision_ft_r2_infer/test_preds.csv"\n' + _m)
+    if a.internvl35:
+        _m = 'BASE7 = ['; assert _src.count(_m) == 1
+        _src = _src.replace(_m, 'ALL_CANDIDATES["internvl35"] = ROOT / "notebooks/kaggle_output_internvl35_ft_infer/test_preds.csv"\n' + _m)
     exec(compile(_src, str(_p), "exec"), {"__name__": "__main__", "__file__": str(_p)})
