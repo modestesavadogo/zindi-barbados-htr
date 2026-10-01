@@ -175,7 +175,11 @@ class Lines(torch.utils.data.Dataset):
         if self.train:
             from PIL import ImageEnhance
             im = ImageEnhance.Contrast(im).enhance(rng.uniform(0.8, 1.25)); im = ImageEnhance.Brightness(im).enhance(rng.uniform(0.85, 1.15))
-        canvas, K = fold_line(im, size=1024, jitter=0.02 if self.train else 0.0, rng=rng)
+        # TRAIN uses a SMALL canvas (448 -> InternVL's dynamic tiling picks exactly 1 tile, 268 prompt tokens) purely for speed: at 1024 (10 tiles,
+        # 2572 tokens) training measured 100.82 s/step -> ~380 min/epoch, "0 epochs fit" even in the 3.5h budget, with forced micro-batch=1 from
+        # OOM. VAL/TEST decode keeps the full 1024 canvas (validated quality in the zero-shot probe; decode has no backward pass / gradient
+        # checkpointing overhead, so the larger canvas is affordable there even though it is not for training).
+        canvas, K = fold_line(im, size=448 if self.train else 1024, jitter=0.02 if self.train else 0.0, rng=rng)
         enc = self.proc(text=self.prompt_text, images=[canvas], return_tensors="pt")
         prompt_ids = enc["input_ids"][0]
         px = enc["pixel_values"]   # (num_tiles, C, H, W) -- InternVL's dynamic tiling, NOT [0]-indexed (that silently drops all but one tile,
@@ -262,7 +266,7 @@ def train(resume_dir=None, epochs_done_prior=0):
     run_lr = (LR / 4 if TRAIN_ON_VAL else LR / 2) if resume_dir else LR
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=run_lr, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
-    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 2 if not SMOKE else int(os.environ.get("SMOKE_MB", 1)); total_steps = None; E = None
+    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 8 if not SMOKE else int(os.environ.get("SMOKE_MB", 1)); total_steps = None; E = None
     RUN.update(steps_per_epoch=spe, resumed_from=str(resume_dir) if resume_dir else None, epochs_done_prior=epochs_done_prior)
     step = 0; t_mark = None; best = 9.9; stop = False
     if SMOKE: E = int(os.environ.get("SMOKE_EPOCHS", 2)); total_steps = max(1, E * spe)

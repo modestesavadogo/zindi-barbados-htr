@@ -2360,3 +2360,11 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
 - 2026-10-01: InternVL3.5 smoke test attempt 3 SUCCEEDED cleanly end-to-end (6.7 min total): training, epoch checkpointing, gate logic (correctly
   not enforced in smoke), full val(8)+test(4) decode, run_config.json all completed without error. Confirms both fixes (tile-batching concat, fp16
   base weights) resolved the two prior crash types. Launching the full 3.5h fine-tune run.
+- 2026-10-01: Full InternVL3.5 fine-tune measured 100.82 s/step -> ~380 min/epoch -> "0 epochs fit" even in the 3.5h budget (watchdog would kill
+  it mid-epoch-1 with NO checkpoint ever saved, since save_pretrained only happens at epoch end -- total GPU waste if left running). Root cause:
+  the 1024px folded training canvas gives InternVL's dynamic tiling 10 tiles/line (2572 tokens), combined with forced micro-batch=1 (OOM even at
+  2) meaning zero batching efficiency. FIX: use a SMALL 448px canvas for TRAINING only (-> exactly 1 tile, 268 tokens, confirmed via local CPU
+  check) while keeping the validated 1024px canvas for VAL/TEST DECODE (no backward pass / gradient-checkpointing overhead there, so the larger,
+  higher-quality canvas remains affordable at inference time even though it wasn't for training). Restored starting micro-batch to 8 (from 2)
+  since memory pressure should drop sharply with ~10x fewer tokens per sample. User stopping the wasteful run; will smoke-test the speed fix
+  before relaunching the full budget run.
