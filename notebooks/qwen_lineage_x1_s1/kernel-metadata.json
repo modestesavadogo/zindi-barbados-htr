@@ -1,0 +1,16 @@
+{
+  "id": "daniokodan/barbados-lineage-x1-s1",
+  "title": "Barbados Lineage x1-s1",
+  "code_file": "qwen_lineage_x1_s1.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

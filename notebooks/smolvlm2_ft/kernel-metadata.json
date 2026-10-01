@@ -1,0 +1,16 @@
+{
+  "id": "arthurawi/barbados-smolvlm2-ft",
+  "title": "Barbados SmolVLM2 FT",
+  "code_file": "smolvlm2_ft.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

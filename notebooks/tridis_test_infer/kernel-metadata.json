@@ -1,0 +1,17 @@
+{
+  "id": "modestesavadogomaths/barbados-tridis-test-infer",
+  "title": "Barbados TRIDIS Test Infer",
+  "code_file": "tridis_test_infer.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-tridis-finetuned-ckpt"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

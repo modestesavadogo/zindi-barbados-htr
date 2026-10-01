@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-lineage-q3vl4b-s2",
+  "title": "Barbados Lineage q3vl4b-s2",
+  "code_file": "qwen_lineage_q3vl4b_s2.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "modestesavadogomaths/barbados-lineage-q3vl4b-s1"
+  ]
+}

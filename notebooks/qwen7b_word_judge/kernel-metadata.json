@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-qwen7b-word-judge",
+  "title": "Barbados Qwen7B Word Judge",
+  "code_file": "qwen7b_word_judge.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-qwen7b-round1-checkpoint",
+    "modestesavadogomaths/barbados-word-variants"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

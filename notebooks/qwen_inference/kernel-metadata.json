@@ -1,0 +1,16 @@
+{
+  "id": "arthurawi/barbados-htr-qwen-inference",
+  "title": "Barbados HTR Qwen Inference",
+  "code_file": "qwen_inference.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "arthurawi/barbados-htr-qwen-lora-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

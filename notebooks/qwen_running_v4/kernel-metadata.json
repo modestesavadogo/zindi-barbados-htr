@@ -1,0 +1,24 @@
+{
+  "id": "arthurawi/barbados-htr-qwen-lora-resume",
+  "id_no": 133888732,
+  "title": "Barbados HTR Qwen LoRA Resume",
+  "code_file": "barbados-htr-qwen-lora-resume.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [
+    "gpu"
+  ],
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "arthurawi/barbados-htr-qwen-lora-checkpoint"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+  "machine_shape": "Gpu"
+}

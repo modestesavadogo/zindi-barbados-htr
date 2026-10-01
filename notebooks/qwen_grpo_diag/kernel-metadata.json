@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-htr-qwen-grpo-diag",
+  "title": "Barbados HTR Qwen GRPO Diag",
+  "code_file": "qwen_grpo_diag.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-htr-qwen-lora-checkpoint-mirror",
+    "modestesavadogomaths/barbados-htr-qwen-grpo-policy-round2"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

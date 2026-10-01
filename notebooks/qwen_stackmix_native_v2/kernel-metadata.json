@@ -1,0 +1,19 @@
+{
+  "id": "daniokodan/barbados-qwen-stackmix-native-v2",
+  "title": "Barbados Qwen StackMix Native v2",
+  "code_file": "qwen_stackmix_native_v2.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-qwen-fulldata-7ep-checkpoint",
+    "modestesavadogomaths/barbados-pseudo-labels-round1",
+    "modestesavadogomaths/barbados-stackmix-native"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

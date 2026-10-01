@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-htr-beam-inference",
+  "title": "Barbados HTR Beam Search Inference",
+  "code_file": "beam_inference.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-htr-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

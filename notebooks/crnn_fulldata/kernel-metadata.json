@@ -1,0 +1,18 @@
+{
+  "id": "daniokodan/barbados-crnn-fulldata",
+  "title": "Barbados CRNN Fulldata",
+  "code_file": "crnn_fulldata.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-v13-crnn-checkpoint",
+    "modestesavadogomaths/barbados-pseudo-labels-round1"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

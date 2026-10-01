@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-htr-qwen-tta-temperature",
+  "title": "Barbados HTR Qwen TTA Temperature",
+  "code_file": "qwen_tta_temp.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-htr-qwen-lora-checkpoint-mirror"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

@@ -1,0 +1,17 @@
+{
+  "id": "daniokodan/barbados-lineage-q3vl4b-inf2",
+  "title": "Barbados Lineage q3vl4b-inf2",
+  "code_file": "qwen_lineage_q3vl4b_inf2.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "daniokodan/barbados-q3vl4b-2ep"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

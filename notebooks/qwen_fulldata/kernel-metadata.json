@@ -1,0 +1,18 @@
+{
+  "id": "modestesavadogomaths/barbados-qwen-fulldata",
+  "title": "Barbados Qwen Fulldata",
+  "code_file": "qwen_fulldata.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-qwen-round7-checkpoint",
+    "modestesavadogomaths/barbados-pseudo-labels-round1"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

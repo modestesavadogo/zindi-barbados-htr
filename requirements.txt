@@ -1,0 +1,13 @@
+# Environnement LOCAL (CPU) utilise pour le decodage, le vote et l'arbitrage.
+# Versions relevees sur la machine de developpement (Python 3.13.3, Windows 11).
+# Les entrainements GPU tournent sur Kaggle (voir README.md, section "Environnement GPU").
+numpy==2.2.6
+pandas==2.2.3
+torch==2.9.0            # build CPU ; sert au calcul CTC local et aux analyses
+opencv-python-headless==5.0.0.93
+safetensors==0.8.0      # fusion d'adaptateurs LoRA (scripts/merge_lora_soup.py)
+scikit-learn==1.7.2     # un seul script d'analyse
+transformers==5.17.0    # uniquement les analyses du modele de casse (abandonne)
+kaggle==2.2.4           # API Kaggle (push/statut/telechargement)
+peft==0.20.0            # lecture des adaptateurs LoRA
+accelerate==1.15.0
