@@ -2392,3 +2392,10 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   Focus shifts entirely to InternVL3.5 (val score 0.8660, the best standalone candidate this session) -- F22 (F15 + internvl35) is building now.
 - 2026-10-01: F21b build CANCELLED mid-build per user instruction -- no further Phi-3.5-vision-based submissions needed (lever already closed, see
   F20b entry above). Resources freed for F22 (InternVL3.5, the actual current priority) to finish faster.
+- 2026-10-01: F22 CONFIRMED: 0.921147548 (-0.00250 vs F15). Surprising and important: internvl35 is the BEST standalone candidate added this
+  session (val score 0.8660, beating phi35v/phi35vr2/florence2-TTA-variants), yet STILL underperforms as a 6th candidate on top of F15 -- same
+  direction as every other "6th candidate" attempt this session (F16 tta2+tta3, F18 phi35v, F19/F19b phi35vr2). This is a STRONGER version of the
+  "reranker mechanism saturated" hypothesis: it's not just that WEAK candidates hurt when added -- ANY 6th candidate, even the best one available,
+  hurts, because the reranker is trained on only 292 val lines and that training set cannot teach reliable 6-way (now 12-13 total pool) selection.
+  Open question for next test: does internvl35 do better in an ISOLATED/smaller base (F13 + internvl35 alone, 5 candidates total, no tta2) --
+  same isolation method used for phi35vr2/F20 -- rather than piled onto F15's already-5-candidate pool?
