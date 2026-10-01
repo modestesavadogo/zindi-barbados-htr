@@ -2357,3 +2357,6 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   target), and fp32 base weights (8.1GB static) left too little headroom for the loss computation's logits tensor (seq_len x vocab_size) plus
   vision-tower activations. Fixed: switched to fp16 base weights (Phi-3.5-vision's approach) instead of fp32+autocast -- halves static memory.
   Also lowered starting micro-batch (4->2) and decode batch size (8->4) as extra safety margin given the heavy per-line tile count. Relaunching.
+- 2026-10-01: InternVL3.5 smoke test attempt 3 SUCCEEDED cleanly end-to-end (6.7 min total): training, epoch checkpointing, gate logic (correctly
+  not enforced in smoke), full val(8)+test(4) decode, run_config.json all completed without error. Confirms both fixes (tile-batching concat, fp16
+  base weights) resolved the two prior crash types. Launching the full 3.5h fine-tune run.
