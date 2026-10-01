@@ -1,37 +1,51 @@
-"""Post-hoc, local, no-GPU sanitizer for degenerate repeated-token VLM decodes (found live in Phi-3.5-vision's greedy decode: a line came back as
-"& & & & ..." x96, 399 chars vs a normal ~60-char line -- the line reranker confidently picked this garbage in F19/F20/F21, STRATEGY.md 2026-10-01).
-Two attempts to fix this at generation time (no_repeat_ngram_size, repetition_penalty) both triggered a CUDA device-side assert on this model's
-fragile custom code, so the fix is applied here instead: detect a line whose most-common token accounts for more than DEGEN_FRAC of all tokens
-(with at least MIN_TOKENS tokens, to not false-positive on short genuinely-repetitive real text), and replace it with an EMPTY string -- an empty
-candidate is naturally disfavored by the reranker's confidence features (never something it would prefer over a real transcription), which is a
-safer signal than trying to guess a better replacement.
-Fix is a consecutive-duplicate COLLAPSE (not blanking to empty -- an empty Target risks crashing downstream feature code that divides by text length or
-otherwise assumes non-empty text): "& & & & & &" becomes "&", turning a 399-char runaway into a short, honestly-low-confidence stand-in that the
-reranker's own length/agreement features will naturally disfavor, without the edge-case risk of a literal empty string.
+"""Post-hoc, local, no-GPU sanitizer for degenerate repeated-token/repeated-phrase VLM decodes (found live in greedy decoding -- no repetition
+penalty set -- across MULTIPLE models this session: Phi-3.5-vision's phi35vr2 produced "& & & & ..." x96 (STRATEGY.md 2026-10-01, caused F19/F20/F21's
+catastrophic scores when the reranker confidently picked it); InternVL3.5 produced BOTH single-token loops ("To Eceince, To Eceince") AND
+PHRASE-level loops ("timber trees, timber trees, timber trees...", 751 chars; "come Thomas Ellicott... come Thomas...", 811 chars vs a normal
+~65-char line). Two attempts to fix this at generation time (no_repeat_ngram_size, repetition_penalty) both triggered a CUDA device-side assert on
+one of these models' fragile custom code, so the fix is applied here instead, uniformly: collapse any consecutive run of a repeating N-GRAM
+(N=1..MAX_NGRAM) down to a single occurrence, then flag a line as degenerate if this collapse shrinks it by more than DEGEN_SHRINK -- catches both
+single-token AND phrase-level repetition loops in one pass, not blanking to empty (an empty Target risks crashing downstream feature code that
+divides by text length), so the reranker's own length/agreement features naturally disfavor the short, honestly-low-confidence collapsed stand-in.
 Usage: python scripts/sanitize_degenerate_preds.py <path/to/preds.csv> [--in-place | --out X.csv]
 """
 import argparse
 import csv
-from collections import Counter
 from pathlib import Path
 
-MIN_TOKENS, DEGEN_FRAC = 6, 0.4
+MAX_NGRAM, DEGEN_SHRINK, MIN_TOKENS = 20, 0.5, 6
+
+
+def collapse_repeats(s):
+    """Collapse consecutive runs of any repeating N-gram (N=1..MAX_NGRAM) down to one occurrence, smallest N first, iterated to a fixed point."""
+    toks = s.split()
+    changed = True
+    while changed:
+        changed = False
+        for n in range(1, MAX_NGRAM + 1):
+            out = []
+            i = 0
+            while i < len(toks):
+                gram = toks[i:i + n]
+                if len(gram) < n:
+                    out.extend(toks[i:]); break
+                j = i + n
+                while toks[j:j + n] == gram:
+                    j += n
+                out.extend(gram)
+                if j > i + n:
+                    changed = True
+                i = j
+            toks = out
+    return " ".join(toks)
 
 
 def is_degenerate(s):
     toks = s.split()
     if len(toks) < MIN_TOKENS:
         return False
-    return Counter(toks).most_common(1)[0][1] / len(toks) > DEGEN_FRAC
-
-
-def collapse_consecutive(s):
-    toks = s.split()
-    out = [toks[0]] if toks else []
-    for t in toks[1:]:
-        if t != out[-1]:
-            out.append(t)
-    return " ".join(out)
+    collapsed_len = len(collapse_repeats(s).split())
+    return collapsed_len / len(toks) < (1 - DEGEN_SHRINK)
 
 
 def sanitize(in_path, out_path):
@@ -39,7 +53,7 @@ def sanitize(in_path, out_path):
     n_bad = 0
     for r in rows:
         if is_degenerate(r["Target"]):
-            collapsed = collapse_consecutive(r["Target"])
+            collapsed = collapse_repeats(r["Target"])
             print(f"  degenerate -> collapsed: {r['ID']}  {r['Target'][:50]!r}... ({len(r['Target'])} chars) -> {collapsed!r}", flush=True)
             r["Target"] = collapsed
             n_bad += 1
@@ -47,7 +61,7 @@ def sanitize(in_path, out_path):
         w = csv.DictWriter(f, fieldnames=["ID", "Target"]); w.writeheader()
         for r in rows:
             w.writerow({"ID": r["ID"], "Target": r["Target"]})
-    print(f"{in_path}: {n_bad}/{len(rows)} degenerate lines blanked -> {out_path}", flush=True)
+    print(f"{in_path}: {n_bad}/{len(rows)} degenerate lines collapsed -> {out_path}", flush=True)
 
 
 if __name__ == "__main__":

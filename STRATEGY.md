@@ -2372,3 +2372,17 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   step-timing comparison, but the structural fix (268 vs 2572 tokens/sample, confirmed via local inspection) gives strong a priori confidence.
   Launching the full 3.5h run; will catch the throughput measurement at the same ~15-20 min checkpoint as before (step 15) to verify speed quickly
   rather than risk another multi-hour wasted run.
+- 2026-10-01: InternVL3.5 run 1 (4 epochs) COMPLETE for training; quick-val CER trajectory: 0.1472 -> 0.0851 -> 0.0745 -> 0.0687 (epoch 4 best,
+  gate passed easily at epoch 1 with CER 0.147). Full honest val decode (475 lines) ALSO completed: raw CER 0.1156 / score 0.8188 -- notably worse
+  than the 120-line quick-val proxy, investigated and explained (not overfitting): the broader val set hit 2 degenerate decode lines my sanitizer's
+  single-token heuristic initially MISSED -- InternVL3.5 produces PHRASE-level repetition loops too, not just single-token ("woods, timber, timber
+  trees, timber trees..." x27, 751 chars; a 13-token legal-boilerplate phrase repeated 8x, 811 chars), unlike Phi-3.5-vision's simpler single-token
+  "& & & &..." loop. Generalized `scripts/sanitize_degenerate_preds.py` to detect and collapse ANY repeating N-GRAM (N=1..20, was single-token
+  only) via consecutive-run collapsing to a fixed point -- correctly leaves genuine repetitive-but-real text alone (e.g. "debt & Debts & dues &
+  demands", legal boilerplate, NOT flagged) while catching both failure classes. After sanitizing just 2/475 lines: corrected val score
+  **0.8660** (CER ~0.095) -- the BEST standalone candidate quality this session, beating Phi-3.5-vision run 2's 0.8612.
+  Watchdog correctly killed the run at its 3.40h hard limit DURING test decode (160/1374 done) -- NOT a bug, working as designed to protect the
+  GPU budget; adapter_best (epoch 4, the best checkpoint) and the full val_preds.csv were already saved before this, both intact. Plan: (1) complete
+  the cut-short test predictions via a fast inference-only job (adapter re-uploaded as a Kaggle dataset, same proven recovery pattern used for
+  Phi-3.5-vision run 2), sanitize, and build a submission from this strong candidate; (2) per user request, continue training with a resumed run 2
+  once the GPU is free again.
