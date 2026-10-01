@@ -2333,3 +2333,14 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   Built `scripts/build_internvl35_zeroshot_notebook.py` (InternVL3_5-2B-HF, native transformers, bf16, line-folded input, same proven two-call
   chat-template pattern as Phi-3.5-vision/Florence-2 to avoid a known PIL-image-in-chat-template bug). Launched `barbados-internvl35-zeroshot` on
   Kaggle GPU -- 10-line zero-shot probe before any fine-tuning commitment, same discipline as every prior candidate.
+- 2026-10-01: InternVL3.5-2B zero-shot CONFIRMED and written up: mean normalized char distance 0.3996 over 10 lines (0.337 excluding one
+  degenerate-decode outlier, "...21000000..." -- the SAME repeated-token failure mode seen with Phi-3.5-vision, confirming it's a common greedy-
+  decode risk across models, not unique to one architecture). BEST zero-shot result of any VLM probed this project (GOT-OCR2/Kosmos-2.5 ~0.93-0.94
+  rejected, Moondream2 0.5538, Phi-3.5-vision 0.5027). Loaded cleanly via native `transformers` (no trust_remote_code), no crashes -- confirms the
+  research thesis. LoRA target modules confirmed via safe meta-device inspection: down_proj/fc1/fc2/gate_proj/k_proj/linear_1/linear_2/o_proj/
+  projection_layer/q_proj/up_proj/v_proj (lm_head excluded), 2037M total params. DECISION: proceed to fine-tune. Built
+  `scripts/build_internvl35_finetune_notebook.py`, closely following the Florence-2 recipe (fp32 weights + fp16 autocast + GradScaler -- the MORE
+  ROBUST recipe, usable here because 2B fits comfortably in 16GB unlike Phi-3.5-vision's forced fp16-base compromise at 4.1B). Deliberately does
+  NOT add any repetition-guard kwargs to generate() (untested on this model, proven crash risk on a different VLM this session) -- any rare
+  degenerate output will be sanitized post-hoc instead, same as the phi35vr2 fix. Two kernels built: `barbados-internvl35-smoke-gpu` (fast dry-run)
+  and `barbados-internvl35-lora-line-fold` (full 3.5h run, launched only after smoke confirms clean, per standing discipline).

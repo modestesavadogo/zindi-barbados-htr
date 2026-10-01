@@ -1,0 +1,16 @@
+{
+  "id": "modestesavadogomaths/barbados-internvl35-lora-line-fold",
+  "title": "Barbados Internvl35 Lora Line Fold",
+  "code_file": "internvl35_ft.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
