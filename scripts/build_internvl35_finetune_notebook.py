@@ -355,7 +355,8 @@ smoke_nb = json.loads(json.dumps(nb))
 smoke_nb["cells"].insert(0, {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": ['import os\n', 'os.environ["BARBADOS_SMOKE"] = "1"\n']})
 for slug, folder, n, sources in (
         ("barbados-internvl35-lora-line-fold", "internvl35_ft", nb, []),
-        ("barbados-internvl35-smoke-gpu", "internvl35_smoke", smoke_nb, [])):
+        ("barbados-internvl35-smoke-gpu", "internvl35_smoke", smoke_nb, []),
+        ("barbados-internvl35-lora-line-fold-run-2", "internvl35_ft_r2", nb, ["modestesavadogomaths/barbados-internvl35-lora-line-fold"])):
     d = ROOT / "notebooks" / folder; d.mkdir(parents=True, exist_ok=True)
     (d / f"{folder}.ipynb").write_text(json.dumps(n, indent=1), encoding="utf-8")
     meta = {"id": f"modestesavadogomaths/{slug}", "title": slug.replace("-", " ").title(), "code_file": f"{folder}.ipynb", "language": "python",
