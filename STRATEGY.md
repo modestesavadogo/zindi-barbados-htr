@@ -2390,3 +2390,5 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   phi35v*-family (Phi-3.5-vision, both run-1 and run-2 checkpoints, in every tested configuration: alone, with tta2, with tta3, with everything)
   is CLOSED as a reranker-candidate lever -- no configuration has beaten F15 (0.923644138). DECISION: no further Phi-3.5-vision-based submissions.
   Focus shifts entirely to InternVL3.5 (val score 0.8660, the best standalone candidate this session) -- F22 (F15 + internvl35) is building now.
+- 2026-10-01: F21b build CANCELLED mid-build per user instruction -- no further Phi-3.5-vision-based submissions needed (lever already closed, see
+  F20b entry above). Resources freed for F22 (InternVL3.5, the actual current priority) to finish faster.
