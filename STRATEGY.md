@@ -2386,3 +2386,7 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   the cut-short test predictions via a fast inference-only job (adapter re-uploaded as a Kaggle dataset, same proven recovery pattern used for
   Phi-3.5-vision run 2), sanitize, and build a submission from this strong candidate; (2) per user request, continue training with a resumed run 2
   once the GPU is free again.
+- 2026-10-01: F20b CONFIRMED: 0.922718261 (-0.00093 vs F15). Combined with F18 (0.9214), F19/F19b (0.8999/0.9230), and F21's pending result, the
+  phi35v*-family (Phi-3.5-vision, both run-1 and run-2 checkpoints, in every tested configuration: alone, with tta2, with tta3, with everything)
+  is CLOSED as a reranker-candidate lever -- no configuration has beaten F15 (0.923644138). DECISION: no further Phi-3.5-vision-based submissions.
+  Focus shifts entirely to InternVL3.5 (val score 0.8660, the best standalone candidate this session) -- F22 (F15 + internvl35) is building now.
