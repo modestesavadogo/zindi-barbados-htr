@@ -2368,3 +2368,7 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   higher-quality canvas remains affordable at inference time even though it wasn't for training). Restored starting micro-batch to 8 (from 2)
   since memory pressure should drop sharply with ~10x fewer tokens per sample. User stopping the wasteful run; will smoke-test the speed fix
   before relaunching the full budget run.
+- 2026-10-01: InternVL3.5 smoke test (speed fix) passed cleanly, no OOM, no crash. Smoke mode's single-step-per-epoch (tiny data) limits precise
+  step-timing comparison, but the structural fix (268 vs 2572 tokens/sample, confirmed via local inspection) gives strong a priori confidence.
+  Launching the full 3.5h run; will catch the throughput measurement at the same ~15-20 min checkpoint as before (step 15) to verify speed quickly
+  rather than risk another multi-hour wasted run.
