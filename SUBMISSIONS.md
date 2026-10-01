@@ -123,3 +123,4 @@ actuel pointe sur v18. Pour regenerer v16 : `QWEN_SUB = notebooks/kaggle_output_
 
 Pas de `v10` (c'est un modele CRNN, jamais soumis seul) ni de `v25` (jamais construit). Les fichiers listes
 ci-dessus sont tous presents dans `submissions/`.
+| `cand_F22_f15_plus_internvl35.csv` | F15 + `internvl35` as a 6th candidate: InternVL3.5-2B LoRA (4 epochs, native transformers integration, val score 0.8660 -- the BEST standalone candidate this session, after sanitizing 2/475 degenerate lines) | `scripts/run_variant.py ... --florence2 --florence2both --florence2tta --florence2tta2 --internvl35 --tuned` | built 2026-10-01, NOT YET SCORED. 0 degenerate lines, 1374 rows, 0 empty. 206/1374 lines (15.0%) differ from F15. |
