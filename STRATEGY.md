@@ -2344,3 +2344,11 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   NOT add any repetition-guard kwargs to generate() (untested on this model, proven crash risk on a different VLM this session) -- any rare
   degenerate output will be sanitized post-hoc instead, same as the phi35vr2 fix. Two kernels built: `barbados-internvl35-smoke-gpu` (fast dry-run)
   and `barbados-internvl35-lora-line-fold` (full 3.5h run, launched only after smoke confirms clean, per standing discipline).
+- 2026-10-01: InternVL3.5 smoke test FAILED first attempt: "Image features and image tokens do not match, tokens: 5120, features: 512" --
+  root cause was `enc["pixel_values"][0]` in the dataset `__getitem__`, which silently kept only the FIRST of InternVL's dynamic tiles (confirmed
+  via a local CPU-only processor inspection: pixel_values shape is (10, 3, 448, 448) for our 1024x1024 folded canvas -- 10 tiles, no batch-of-
+  images wrapper dim) while the text prompt's `<IMG_CONTEXT>` placeholder count correctly reflected all 10. Fixed: keep the full (num_tiles, C, H,
+  W) tensor per sample, and in collate CONCATENATE (not stack) across the batch, since InternVL's batched multi-image convention is a single flat
+  (total_tiles_in_batch, C, H, W) tensor with each row's own placeholder count in input_ids telling the model how to split tiles back out per
+  sample. Micro-batch OOM-retry logic updated to slice pixel_values in tile-sized chunks (tiles_per_sample = total_tiles // batch_size, safe since
+  every line uses the same 1024x1024 canvas, asserted). Rebuilt and relaunching the smoke test.

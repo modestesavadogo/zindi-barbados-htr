@@ -178,32 +178,34 @@ class Lines(torch.utils.data.Dataset):
         canvas, K = fold_line(im, size=1024, jitter=0.02 if self.train else 0.0, rng=rng)
         enc = self.proc(text=self.prompt_text, images=[canvas], return_tensors="pt")
         prompt_ids = enc["input_ids"][0]
-        px = enc["pixel_values"][0]
-        extra = {k2: v[0] for k2, v in enc.items() if k2 not in ("input_ids", "attention_mask", "pixel_values")}
+        px = enc["pixel_values"]   # (num_tiles, C, H, W) -- InternVL's dynamic tiling, NOT [0]-indexed (that silently drops all but one tile,
+        # the exact bug that crashed the smoke test: "Image features and image tokens do not match, tokens: 5120, features: 512" -- the text
+        # placeholder count correctly reflected all 10 tiles, but only 1 tile's pixels were kept)
         if t is None:
-            return i, prompt_ids, px, extra, None
+            return i, prompt_ids, px, None
         tgt_ids = self.proc.tokenizer(t + self.proc.tokenizer.eos_token, add_special_tokens=False).input_ids[:256]
         input_ids = torch.cat([prompt_ids, torch.tensor(tgt_ids, dtype=torch.long)])
         labels = torch.cat([torch.full_like(prompt_ids, -100), torch.tensor(tgt_ids, dtype=torch.long)])
-        return i, input_ids, px, extra, labels
+        return i, input_ids, px, labels
 
 def make_loader(items, proc, train, bs, shuffle):
     def collate(batch):
         ids = [b[0] for b in batch]
-        px = torch.stack([b[2] for b in batch])
-        extra = {k2: torch.stack([b[3][k2] for b in batch]) for k2 in batch[0][3]}
-        if batch[0][4] is None:      # inference: left-pad the prompt so generation starts aligned
+        px = torch.cat([b[2] for b in batch], dim=0)   # CONCAT across the batch (not stack): each sample may contribute a different number of
+        # tiles, so pixel_values must be a single flat (total_tiles_in_batch, C, H, W) tensor -- matches each row's own placeholder count in
+        # input_ids, which is how the model's get_placeholder_mask splits the flat tiles back out per sample
+        if batch[0][3] is None:      # inference: left-pad the prompt so generation starts aligned
             L = max(b[1].shape[0] for b in batch)
             inp = torch.full((len(batch), L), proc.tokenizer.pad_token_id, dtype=torch.long); att = torch.zeros((len(batch), L), dtype=torch.long)
             for r, b in enumerate(batch):
                 n = b[1].shape[0]; inp[r, L - n:] = b[1]; att[r, L - n:] = 1
-            return ids, inp, att, px, extra, None
+            return ids, inp, att, px, None
         L = max(b[1].shape[0] for b in batch)
         inp = torch.full((len(batch), L), proc.tokenizer.pad_token_id, dtype=torch.long); att = torch.zeros((len(batch), L), dtype=torch.long)
         lab = torch.full((len(batch), L), -100, dtype=torch.long)
         for r, b in enumerate(batch):
-            n = b[1].shape[0]; inp[r, :n] = b[1]; att[r, :n] = 1; lab[r, :n] = b[4]
-        return ids, inp, att, px, extra, lab
+            n = b[1].shape[0]; inp[r, :n] = b[1]; att[r, :n] = 1; lab[r, :n] = b[3]
+        return ids, inp, att, px, lab
     return torch.utils.data.DataLoader(Lines(items, proc, train), batch_size=bs, shuffle=shuffle, drop_last=train, collate_fn=collate,
                                        num_workers=0 if SMOKE else 2, persistent_workers=False)
 
@@ -227,11 +229,10 @@ def build(resume_adapter_dir=None):
 @torch.no_grad()
 def decode(model, proc, items, bs=8, tag=None, out_csv=None):
     model.eval(); preds = {}; t0 = time.time()
-    for n, (ids, inp, att, px, extra, _) in enumerate(make_loader([(i, None) for i in items], proc, False, bs, False)):
-        kw = {k2: v2.to(DEV) for k2, v2 in extra.items()}
+    for n, (ids, inp, att, px, _) in enumerate(make_loader([(i, None) for i in items], proc, False, bs, False)):
         with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
             gen = model.generate(input_ids=inp.to(DEV), attention_mask=att.to(DEV), pixel_values=px.to(DEV),
-                                  max_new_tokens=200, do_sample=False, **kw)
+                                  max_new_tokens=200, do_sample=False)
             # NOTE: no no_repeat_ngram_size / repetition_penalty -- untested on this model, crash risk seen on a different VLM this session.
             # Rare degenerate repeated-token outputs are sanitized POST-HOC instead (scripts/sanitize_degenerate_preds.py), no GPU needed.
         gen = gen[:, inp.shape[1]:]
@@ -267,19 +268,22 @@ def train(resume_dir=None, epochs_done_prior=0):
     ep = 0
     while not stop and (E is None or ep < E):
         ep += 1; model.train(); run_loss = []; t_ep = time.time()
-        for ids, inp, att, px, extra, lab in make_loader(train_items, proc, True, EFF_BATCH, True):
+        for ids, inp, att, px, lab in make_loader(train_items, proc, True, EFF_BATCH, True):
             if elapsed_h() > TRAIN_END_H: print("train window over -- stopping", flush=True); stop = True; break
             for g in opt.param_groups: g["lr"] = lr_at(step)
-            kw_full = {k2: v2 for k2, v2 in extra.items()}
+            # px is CONCATENATED across the batch (total_tiles, C, H, W), not one row per sample -- every line uses the SAME 1024x1024 folded
+            # canvas, so InternVL's dynamic tiling gives every sample the SAME tile count; slice px in matching tile-sized chunks, not by row
+            assert px.shape[0] % len(ids) == 0, f"uneven tile count across batch: {px.shape[0]} tiles / {len(ids)} samples"
+            tiles_per_sample = px.shape[0] // len(ids)
             while True:
                 try:
                     opt.zero_grad(set_to_none=True); tot = 0.0
                     for a in range(0, len(ids), mb):
                         n = inp[a:a + mb].shape[0]
-                        kw = {k2: v2[a:a + mb].to(DEV) for k2, v2 in kw_full.items()}
+                        px_slice = px[a * tiles_per_sample:(a + mb) * tiles_per_sample]
                         with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
-                            loss = model(input_ids=inp[a:a + mb].to(DEV), attention_mask=att[a:a + mb].to(DEV), pixel_values=px[a:a + mb].to(DEV),
-                                         labels=lab[a:a + mb].to(DEV), **kw).loss * (n / len(ids))
+                            loss = model(input_ids=inp[a:a + mb].to(DEV), attention_mask=att[a:a + mb].to(DEV), pixel_values=px_slice.to(DEV),
+                                         labels=lab[a:a + mb].to(DEV)).loss * (n / len(ids))
                         scaler.scale(loss).backward(); tot += float(loss)
                     break
                 except torch.cuda.OutOfMemoryError:
