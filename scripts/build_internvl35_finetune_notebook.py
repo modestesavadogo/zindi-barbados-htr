@@ -212,7 +212,9 @@ def make_loader(items, proc, train, bs, shuffle):
 def build(resume_adapter_dir=None):
     proc = AutoProcessor.from_pretrained(MODEL_ID)
     if proc.tokenizer.pad_token_id is None: proc.tokenizer.pad_token = proc.tokenizer.eos_token
-    model = AutoModelForImageTextToText.from_pretrained(MODEL_ID, dtype=torch.float32)   # fp32 weights + fp16 autocast (robust, T4 has no bf16)
+    model = AutoModelForImageTextToText.from_pretrained(MODEL_ID, dtype=torch.float16)   # fp16 weights, NOT fp32+autocast: 10 tiles/line
+    # (1024x1024 folded canvas) means a long sequence (2572+ tokens) whose logits/loss computation OOM'd even at micro-batch 1 with fp32 weights
+    # on a 16GB T4 (confirmed live) -- fp16 base weights (Phi-3.5-vision's approach) halves static memory and freed enough headroom
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     names = sorted({n for n, m in model.named_modules() if isinstance(m, torch.nn.Linear) and n.split(".")[-1] in
                     {"down_proj", "fc1", "fc2", "gate_proj", "k_proj", "linear_1", "linear_2", "o_proj", "projection_layer", "q_proj", "up_proj", "v_proj"}})
@@ -227,7 +229,7 @@ def build(resume_adapter_dir=None):
     return proc, model
 
 @torch.no_grad()
-def decode(model, proc, items, bs=8, tag=None, out_csv=None):
+def decode(model, proc, items, bs=4, tag=None, out_csv=None):
     model.eval(); preds = {}; t0 = time.time()
     for n, (ids, inp, att, px, _) in enumerate(make_loader([(i, None) for i in items], proc, False, bs, False)):
         with torch.autocast("cuda", dtype=torch.float16, enabled=AMP):
@@ -260,7 +262,7 @@ def train(resume_dir=None, epochs_done_prior=0):
     run_lr = (LR / 4 if TRAIN_ON_VAL else LR / 2) if resume_dir else LR
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=run_lr, weight_decay=WD); scaler = torch.amp.GradScaler("cuda", enabled=AMP)
-    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 4 if not SMOKE else int(os.environ.get("SMOKE_MB", 2)); total_steps = None; E = None
+    train_items = list(train_rows); spe = len(train_items) // EFF_BATCH; mb = 2 if not SMOKE else int(os.environ.get("SMOKE_MB", 1)); total_steps = None; E = None
     RUN.update(steps_per_epoch=spe, resumed_from=str(resume_dir) if resume_dir else None, epochs_done_prior=epochs_done_prior)
     step = 0; t_mark = None; best = 9.9; stop = False
     if SMOKE: E = int(os.environ.get("SMOKE_EPOCHS", 2)); total_steps = max(1, E * spe)

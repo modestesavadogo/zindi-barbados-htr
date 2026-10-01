@@ -2352,3 +2352,8 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   (total_tiles_in_batch, C, H, W) tensor with each row's own placeholder count in input_ids telling the model how to split tiles back out per
   sample. Micro-batch OOM-retry logic updated to slice pixel_values in tile-sized chunks (tiles_per_sample = total_tiles // batch_size, safe since
   every line uses the same 1024x1024 canvas, asserted). Rebuilt and relaunching the smoke test.
+- 2026-10-01: InternVL3.5 smoke test attempt 2 FAILED (progress though: the tile-batching fix worked, no more placeholder-mismatch error) --
+  OutOfMemoryError even at micro-batch 1. Root cause: 10 tiles/line (1024x1024 folded canvas) produces a long sequence (2572+ tokens before the
+  target), and fp32 base weights (8.1GB static) left too little headroom for the loss computation's logits tensor (seq_len x vocab_size) plus
+  vision-tower activations. Fixed: switched to fp16 base weights (Phi-3.5-vision's approach) instead of fp32+autocast -- halves static memory.
+  Also lowered starting micro-batch (4->2) and decode batch size (8->4) as extra safety margin given the heavy per-line tile count. Relaunching.
