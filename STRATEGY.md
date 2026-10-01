@@ -2321,3 +2321,15 @@ Florence-2, GOT-OCR2, and the character corrector throughout this project.
   short genuinely-repetitive text) and COLLAPSES consecutive duplicates (not blanking to empty, which risked crashing downstream feature code that
   divides by text length) -- the known "& & & & ..." x96 line collapsed cleanly to "&". Applied to the already-good first inference run's
   test_preds.csv (only 1/1374 lines affected; val_preds.csv had zero degenerate lines). Rebuilding F19/F20/F21 with the sanitized candidate.
+- 2026-10-01: Researched next candidate model per user request ("train an entire great model that could contribute to get to 0.93"). Web research
+  (sources: huggingface.co/docs/transformers/model_doc/internvl, arxiv 2508.18265, arxiv 2609.20064) identified InternVL3.5 (OpenGVLab, Apache-2.0)
+  as the strongest candidate: NATIVELY integrated into `transformers` as `InternVLForConditionalGeneration` (the "-HF"/"-hf" checkpoints), same
+  tier of integration as Florence-2's native port -- directly fixes the custom-trust_remote_code fragility class that caused every Phi-3.5-vision
+  crash this session (DynamicCache incompatibility, CUDA asserts from modified logits processors). Strong small-scale benchmarks (InternVL3.5-2B:
+  76.7 avg/9 benchmarks, surpasses InternVL3-2B of the same size), continuously-iterated family (V1->V3.5) from a well-resourced lab, officially
+  documented LoRA fine-tuning scripts in OpenGVLab's own GitHub repo. A fresh (Sep 2026) arxiv paper (2609.20064) independently confirms this
+  project's established pattern: large general-purpose VLMs can beat/complement narrow document-OCR specialists on historical text, while compact
+  CRNN-style recognizers remain competitive -- reinforces sticking with general-purpose models over narrow OCR specialists for new candidates.
+  Built `scripts/build_internvl35_zeroshot_notebook.py` (InternVL3_5-2B-HF, native transformers, bf16, line-folded input, same proven two-call
+  chat-template pattern as Phi-3.5-vision/Florence-2 to avoid a known PIL-image-in-chat-template bug). Launched `barbados-internvl35-zeroshot` on
+  Kaggle GPU -- 10-line zero-shot probe before any fine-tuning commitment, same discipline as every prior candidate.
