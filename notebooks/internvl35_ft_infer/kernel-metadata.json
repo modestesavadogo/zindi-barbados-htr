@@ -1,0 +1,17 @@
+{
+  "id": "modestesavadogomaths/barbados-internvl35-infer",
+  "title": "Barbados Internvl35 Infer",
+  "code_file": "internvl35_ft_infer.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "modestesavadogomaths/barbados-htr-data",
+    "modestesavadogomaths/barbados-internvl35-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
