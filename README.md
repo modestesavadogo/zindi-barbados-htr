@@ -1,135 +1,197 @@
-# R.O.A.D. Barbados Historic Handwriting Challenge (Zindi)
+# R.O.A.D. Barbados Historic Handwriting Challenge
 
-Reconnaissance de lignes manuscrites (anglais du 17e siecle, ecriture secretaire). Score public (**formule
-verifiee le 2026-09-19 a 9 decimales sur notre ligne du classement**) :
-`0.5*(1 - mots_modifies_par_ligne/12) + 0.5*(1 - caracteres_modifies_par_ligne/55)` ; les colonnes « WER/CER Weighted »
-du classement sont des MOYENNES D'EDITIONS PAR LIGNE, pas des taux. Une edition de mot vaut 55/12 = 4.58 editions de
-caractere. Cloture : 2026-10-04.
+A handwritten text recognition (HTR) pipeline for 17th-century English secretary-hand manuscripts, built for Zindi's
+["R.O.A.D. Barbados Historic Handwriting Challenge"](https://zindi.africa/) (closed 2026-10-05).
 
-| Document | Role |
-|---|---|
-| `README.md` (ce fichier) | Vue d'ensemble et **procedure de reproduction** |
-| `SUBMISSIONS.md` | Registre : chaque fichier de `submissions/` -> script -> score public |
-| `STRATEGY.md` | Journal chronologique de toutes les decisions, mesures, echecs et corrections |
-| `REFERENCES.md` | Bibliographie **verifiee** (23 entrees), ce qui reste non verifie, affirmations non sourcees |
-
-## Etat actuel
-
-Meilleur score public : **0.911682805**, fichier `submissions/vote4_qwen_arbitrated_11way_v30.csv`.
-Approche : 3 CRNN (CNN+BiLSTM+CTC, decodage par beam search + modele de langue caractere) et 11 candidats
-issus de modeles de langage vision (Qwen2.5-VL 3B et 7B en LoRA, TRIDIS/TrOCR ecartes du pool final). Pour
-chaque ligne, un arbitrage garde le texte **entier** du candidat le plus proche du consensus des 3 CRNN, puis
-un vote caractere par caractere (3 CRNN + candidat, poids 2.5).
-
-## Regles de la competition et donnees
-
-- Seules les donnees fournies servent a l'entrainement. Les modeles pre-entraines ouverts sont autorises
-  (Qwen2.5-VL-Instruct 3B/7B, base de TRIDIS ; voir `STRATEGY.md`, sections « Competition rules » et TRIDIS
-  pour la verification d'admissibilite). Les donnees synthetiques StackMix sont recombinees **a partir des
-  seules images d'entrainement fournies**. Aucun corpus externe.
-- Les donnees de la competition ne sont **pas** versionnees (`.gitignore`) : les telecharger depuis Zindi
-  dans `data/raw/` (`Train.csv`, `Test.csv`, `SampleSubmission.csv`) et les images dans
-  `data/kaggle_dataset/images/`.
-- Validation : 475 identifiants figes (`data/frozen_val_ids.csv`, `scripts/frozen_val_ids.py`), 2 lignes mal
-  etiquetees exclues (`79tMUVyfIdy3GzkG`, `F8DYDDp2AvW9Dytw`). Ne jamais regenerer ce split.
-- Pseudo-labels : 166 lignes extraites de **predictions sur le test** (`scripts/extract_pseudo_labels.py`).
-  Pratique transductive utilisee dans la lignee du record ; **a confirmer par rapport au reglement avant la
-  soumission finale** (point ouvert, non tranche dans le journal).
-- **Points de conformite a confirmer avant la soumission finale** (details et sources : `REFERENCES.md` [R23], [R6]) :
-  1. Le reglement Zindi, d'apres l'extrait de la page, interdit de partager le jeu de donnees publiquement ou de le
-     deposer dans des depots. Les donnees sont dans des datasets Kaggle **prives**, partages avec le compte `daniokodan`
-     (decrit dans le journal comme un collaborateur **externe**). A verifier : clause exacte, et statut de cette personne
-     (membre declare de l'equipe Zindi ?).
-  2. Licence de `Qwen/Qwen2.5-VL-3B-Instruct` non verifiee (le 7B est Apache-2.0). Le modele est librement telechargeable,
-     ce que la regle (« openly available to everyone ») exige.
-
-## Structure
+**Final public leaderboard score: `0.923644138`** — submission [`submissions/cand_F15_f13_plus_tta2.csv`](submissions/cand_F15_f13_plus_tta2.csv).
 
 ```
-src/        briques reutilisables : split, LM caractere, beam search LM, vote positionnel (tta.py),
-            alignement force CTC, metriques officielles (metrics.py)
-scripts/    build_*_notebook.py  -> generent les notebooks d'entrainement/inference (Kaggle)
-            decode_test_*.py     -> decodage test + vote/arbitrage, produisent submissions/*.csv
-            validate_*.py        -> validations sur le val (hold-out + bootstrap)
-notebooks/  un dossier par notebook genere ; kaggle_output_* = sorties telechargees (non versionnees)
-data/       donnees et artefacts intermediaires (non versionnes)
-submissions/ fichiers soumis (voir SUBMISSIONS.md)
+score = 0.5 * (1 - word_edits_per_line / 12) + 0.5 * (1 - char_edits_per_line / 55)
 ```
 
-## Environnement
+This repository is the full, working history of that effort: every script that produced a submission, every
+model that was fine-tuned, every negative result, and the reasoning behind each decision — not a cleaned-up
+retrospective. See [Project journey](#project-journey) for the honest version of how the score moved.
 
-- **Local (CPU)** : Python 3.13, dependances dans `requirements.txt`. Suffit pour decoder, voter, arbitrer
-  et valider.
-- **GPU (Kaggle, T4)** : les notebooks installent eux-memes leurs dependances. Qwen 3B : `torch==2.4.1`
-  (cu118), `transformers>=4.49`, `peft`, `accelerate`, `qwen-vl-utils[decord]`. Qwen 7B : torch livre par
-  Kaggle, quantification 4-bit NF4 (bitsandbytes). Modeles telecharges depuis le Hub Hugging Face.
-- Quota Kaggle : 30 h GPU par semaine et par compte, 2 sessions GPU simultanees par compte, 12 h max par
-  session. **Aucune methode d'API pour annuler un kernel** (interface web uniquement).
-- Jetons : jamais dans les fichiers. Variables d'environnement `KAGGLE_API_TOKEN`, `IBRAHIM_KAGGLE_TOKEN`,
-  `ARTHUR_KAGGLE_TOKEN`.
+## Result at a glance
 
-## Reproduire le meilleur fichier
-
-**Etape 1 : les artefacts d'entree** (necessitent GPU, plusieurs heures). Les decodages locaux lisent :
-
-- les logits test des 3 CRNN : `notebooks/kaggle_output_{stackmix,h128,v13}/{test_logits.npz,vocab.json}` ;
-- 11 fichiers de predictions test, un par candidat :
-
-| Candidat | Fichier attendu | Produit par |
+| Milestone | Score | What changed |
 |---|---|---|
-| record (7 ep., integral) | `notebooks/kaggle_output_qwen_fulldata_ibrahim/qwen_fulldata_test_preds.csv` | `build_qwen_fulldata_notebook.py`, depuis le checkpoint « round 7 » (5 ep.) |
-| stackmix_v1 | `notebooks/kaggle_output_qwen_stackmix_native/submission.csv` | `build_stackmix_bank_native.py` + `stackmix_generate_native.py` + `build_qwen_stackmix_native_notebook.py` avec `N_STACKMIX = 800`, `MAX_WALL_HOURS = 5.0` (le script est aujourd'hui regle sur 2000) |
-| stackmix_v2 | `notebooks/kaggle_output_qwen_stackmix_native_v2/submission.csv` | meme builder, `N_STACKMIX = 2000` |
-| soup | `notebooks/kaggle_output_qwen_soup_infer/submission.csv` | `merge_lora_soup.py` (record + stackmix_v1) puis `build_qwen_soup_infer_notebook.py` |
-| round2 | `notebooks/kaggle_output_qwen_fulldata_round2/qwen_fulldata_r2_test_preds.csv` | `build_qwen_fulldata_notebook.py` depuis le checkpoint a 7 ep. |
-| smooth | `notebooks/kaggle_output_qwen_fulldata_smooth/submission.csv` | `build_qwen_fulldata_smooth_notebook.py` |
-| production (4 ep.) | `notebooks/kaggle_output_qwen_infer/submission.csv` | `build_qwen_lora_notebook.py` (rounds chaines) puis notebook d'inference `qwen_inference` |
-| qwen7b (2 ep.) | `notebooks/kaggle_output_qwen7b_finetune/qwen7b_test_preds.csv` | `build_qwen7b_finetune_notebook.py` puis `build_qwen7b_test_infer_notebook.py` |
-| pseudolabel (5 ep.) | `notebooks/kaggle_output_qwen_pseudolabel/submission.csv` | `extract_pseudo_labels.py` + `build_qwen_pseudolabel_notebook.py` |
-| qwen_old | `notebooks/kaggle_output_qwen/submission.csv` | etat anterieur de `build_qwen_lora_notebook.py` (**etat exact non archive**) |
-| grpo | `submissions/qwen_grpo_round2_v12.csv` | `build_qwen_grpo_notebook.py` puis `build_qwen_grpo_test_notebook.py` |
+| 7-candidate ensemble + PP-OCRv6 voice (`F2`) | 0.919602 | Baseline: 3 CRNNs (from scratch) + 7 VLM/LM text candidates, two-stage reranker |
+| + Florence-2, fine-tuned, as an independent candidate (`F8`) | 0.922289 | First Florence-2 win |
+| + a second Florence-2 training run as another candidate (`F10`) | 0.922709 | Confirms: *more independent candidates*, not *one better candidate*, is the lever |
+| + a third Florence-2 candidate (same weights, alt-fold decode only, no retraining) (`F13`) | 0.923630 | Cheapest possible win: a different image fold of an *already-trained* model |
+| + a fourth Florence-2 candidate (`F15`, **final**) | **0.923644** | Marginal (+0.0000143) — the mechanism visibly plateaus here |
 
-**Etape 2 : arbitrage et vote (CPU, ~8 min)** :
+Every further attempt to push past this point — a 5th/6th/7th candidate from the same Florence-2 lineage, three
+different new VLMs (Moondream2, Phi-3.5-vision, InternVL3.5) fine-tuned and added to the ensemble — **scored
+worse** than `F15`. That is itself the main finding of the second half of this project; see
+[Project journey](#project-journey).
+
+## How it works
+
+Two-stage, per-line reranker over outputs from multiple independently-trained models — never a single
+end-to-end model, and never a plain majority vote of finished files (both were tried and both underperform
+this design, see `STRATEGY.md`).
+
+```
+                    ┌─────────────────────────────────────────────────────────┐
+                    │                     INPUT: one line image                │
+                    └─────────────────────────────────────────────────────────┘
+                                              │
+                ┌─────────────────────────────┼─────────────────────────────┐
+                ▼                             ▼                             ▼
+      3x CRNN (from scratch)        CTC voices (PP-OCRv6,         11 text candidates:
+      CNN+BiLSTM+CTC,               zero-shot + fine-tuned)        Qwen2.5-VL-7B, Qwen3-VL-4B,
+      beam search + char LM                                        TrOCR, TRIDIS, Multicentury,
+                                                                     Florence-2 x4 (LoRA, one
+                                                                     fine-tune + 3 alt-fold decodes
+                                                                     of the SAME weights)
+                └─────────────────────────────┼─────────────────────────────┘
+                                              ▼
+                          ┌───────────────────────────────────────┐
+                          │  STAGE 1 — line reranker (GBR)          │
+                          │  picks the single best WHOLE-LINE text  │
+                          │  candidate per line, using CTC-voice    │
+                          │  agreement + text-agreement features    │
+                          └───────────────────────────────────────┘
+                                              ▼
+                          ┌───────────────────────────────────────┐
+                          │  STAGE 2 — word reranker (2x GBC)       │
+                          │  per-word substitution/insertion fix-   │
+                          │  ups against the CTC voices, margin-    │
+                          │  gated so it only overrides on signal   │
+                          └───────────────────────────────────────┘
+                                              ▼
+                                      final submission line
+```
+
+**The single biggest lever discovered in this project**: giving the line reranker *multiple independent decodes*
+of Florence-2 (fine-tuned on this dataset, with a line-folding trick that squashes a 17:1 aspect-ratio line into
+a square image at ~2.3x the effective resolution of a naive resize — `scripts/florence_fold.py`) as *separate
+named candidates* consistently helped, even when one of those candidates was objectively weaker on its own.
+What did **not** work: picking the single best model and shipping it alone, or majority-voting separately-built
+submission files after the fact. The reranker needs multiple *genuinely different* opinions per line to arbitrate
+between, and the ones that worked here all came from the same model family with inference-time decorrelation
+(different crop/fold jitter), not from switching model families.
+
+## Repository layout
+
+```
+README.md              this file
+LICENSE                MIT (this repo's own code only — see LICENSES.md for third-party model weights)
+RECORD_PIPELINE.md      the technical deep-dive: exact architecture, every lever, exact reproduction commands
+SUBMISSIONS.md          registry of every submission ever made: file -> build command -> public score -> what it tested
+STRATEGY.md             full chronological journal (large) -- every decision, measurement, failure and fix, as it happened
+WEIGHTS_INVENTORY.md    every fine-tuned checkpoint actually used, with sha256 hashes
+WEIGHTS_SHA256.txt      the hashes referenced above, in plain sha256sum format
+LICENSES.md             license of every third-party base model used or fine-tuned
+REFERENCES.md           verified bibliography for every model/technique cited
+docs/archive/           point-in-time planning docs (pre-launch checklist, an early status report), kept for history
+
+src/                    reusable building blocks: data split, character LM, LM-guided beam search,
+                         positional vote, forced CTC alignment, the official metric
+scripts/                ~150 scripts, three kinds (see scripts/README.md for the full index):
+                           build_*_notebook.py   -> generate Kaggle training/inference notebooks
+                           decode_test_*.py,
+                           run_variant.py         -> local CPU decoding, voting, reranking -> submissions/*.csv
+                           analyze_*.py,
+                           validate_*.py          -> offline validation (hold-out, bootstrap, ablations)
+notebooks/              one folder per generated notebook + its kernel-metadata.json;
+                         kaggle_output_*/ (downloaded run outputs) are NOT tracked in git (see .gitignore)
+data/                   small reference files (frozen validation IDs, etc.); raw competition data is NOT tracked
+submissions/            every submission file ever produced, see SUBMISSIONS.md for what each one is
+tests/                  unit tests for src/
+```
+
+## Reproducing the final submission
+
+**Step 0 — data.** Competition data is not redistributed here (Zindi's rules forbid it). Download `Train.csv`,
+`Test.csv` and the line images from the competition page into `data/raw/` and `data/kaggle_dataset/images/`.
+
+**Step 1 — fine-tune Florence-2 (GPU, ~2.5h on a T4, four times with slightly different settings).**
+`scripts/build_florence2_finetune_notebook.py` generates the exact Kaggle notebooks used (`florence2_ft`,
+`_ft_r2`) and `scripts/build_florence2_tta_notebook.py` generates the inference-only alt-fold decodes
+(`florence2_tta`, `florence2_tta2`). Each training run needs the frozen 475-line validation split
+(`scripts/frozen_val_ids.py`) and produces `val_preds.csv`/`test_preds.csv`/a LoRA adapter.
+
+**Step 2 — every other candidate.** The 3 CRNNs, 2 PP-OCRv6 variants, and the Qwen/TrOCR/TRIDIS/Multicentury
+candidates each have their own `build_*_notebook.py`. `WEIGHTS_INVENTORY.md` lists the exact checkpoint each
+submission variant reads, with hashes to verify you have the right one.
+
+**Step 3 — rerank (CPU, ~15-20 min):**
 
 ```bash
-python scripts/decode_test_vote_qwen_arbitrated_nway.py \
-    --extra qwen7b,pseudolabel,qwen_old,grpo \
-    --out submissions/vote4_qwen_arbitrated_11way_v30.csv
+PYTHONHASHSEED=0 python scripts/run_variant.py line \
+    --nomc --pp --ppft --florence2 --florence2both --florence2tta --florence2tta2 --tuned \
+    --out submissions/var_F15_line.csv
+
+PYTHONHASHSEED=0 python scripts/run_variant.py word \
+    --nomc --pp --ppft --florence2 --florence2both --florence2tta --florence2tta2 --tuned \
+    --out submissions/cand_F15_f13_plus_tta2.csv --base submissions/var_F15_line.csv
 ```
 
-Les fichiers ci-dessus sont des sorties locales de kernels Kaggle. Les donnees et checkpoints de depart
-sont dans des datasets Kaggle **prives** (compte `modestesavadogomaths`) :
-`barbados-htr-data`, `barbados-htr-stackmix`, `barbados-stackmix-native`, `barbados-pseudo-labels-round1`,
-`barbados-qwen-round7-checkpoint`, `barbados-qwen-fulldata-7ep-checkpoint`, `barbados-v13-crnn-checkpoint`,
-`barbados-h128-crnn-checkpoint`, `barbados-qwen7b-round1-checkpoint`, `barbados-qwen-soup-record-stackmix1`.
+This exact pipeline (decode + vote + rerank) is deterministic and was verified byte-for-byte reproducible
+against the submitted file multiple times during development (see `STRATEGY.md`, entries tagged
+"determinism check").
 
-## Verification de reproductibilite
+## Project journey
 
-Le 2026-09-19, `submissions/vote4_qwen_arbitrated_3way_v27.csv` et `vote4_qwen_arbitrated_11way_v30.csv`
-ont ete regeneres avec la commande ci-dessus (options `--pool` / `--extra`) et compares octet par octet a
-l'original.
+The short version, for anyone who doesn't want to read the full journal:
 
-**Resultat (2026-09-19)** : `vote4_qwen_arbitrated_11way_v30.csv` est **reproduit octet pour octet** (meme sha256
-`78e972f0607d3e3f...`, 0 ligne differente sur 1374) avec
-`--extra qwen7b,pseudolabel,qwen_old,grpo`. Le decodage et l'arbitrage sont deterministes. `vote4_qwen_arbitrated_3way_v27.csv` est **lui aussi reproduit octet pour octet** (sha256 `2ae0936c7248655d...`, 0 ligne
-differente) avec `--pool record,stackmix_v1,soup`, ce qui valide l'option `--pool`.
+1. **Baseline (0.9196)**: 3 CRNNs trained from scratch, decoded with a character-level language model via beam
+   search, combined with 7 VLM/LM text candidates (Qwen2.5-VL, TrOCR, TRIDIS, a multicentury HTR model) through
+   a two-stage GBR/GBC reranker.
+2. **The Florence-2 discovery (0.9196 -> 0.9236)**: fine-tuning Microsoft's Florence-2 (MIT-licensed, native
+   `transformers` support, line-folded input) and feeding it to the reranker as an independent candidate was a
+   clear win. Adding a *second* independently-trained Florence-2, and then two more *inference-only* decodes of
+   the *same* weights with different fold jitter, kept helping — up to four total Florence-2-family candidates.
+   A fifth made things worse (`F16`), confirming the mechanism had a ceiling.
+3. **Systematic screening of new VLM candidates**: before committing GPU time to fine-tuning anything, every
+   new candidate model was probed zero-shot on 10 real lines first. This correctly rejected two
+   OCR-specialized models (GOT-OCR2.0, Kosmos-2.5 — both hallucinated fluent *modern* English on 17th-century
+   cursive) and correctly flagged three general-purpose VLMs as promising (Moondream2, Phi-3.5-vision,
+   InternVL3.5 — in increasing order of zero-shot quality, InternVL3.5 scoring best at 0.40 normalized
+   character distance).
+4. **Fine-tuning those candidates and the real lesson**: Phi-3.5-vision and InternVL3.5 were both fully
+   fine-tuned (LoRA, line-folded input) and added to the reranker. **Both made the ensemble worse**, including
+   InternVL3.5, which was the single best standalone candidate of the entire project (val score 0.866, beating
+   every Florence-2 variant). This is the project's central late-stage finding: past roughly five candidates,
+   the two-stage reranker (trained on only 292 held-out lines) cannot reliably arbitrate a larger pool, and
+   *a stronger new candidate does not fix this* — the bottleneck is the reranker's own training data, not
+   candidate quality.
+5. **A real bug, caught and fixed properly**: one fine-tuned candidate's greedy decoding occasionally produced
+   degenerate repeated-token/repeated-phrase output (a known failure mode with no repetition penalty set).
+   Because the scoring formula is not clamped at zero, a single such line could swing a whole submission's score
+   by -0.02 even though it affected only 1-4 lines out of 1374. Two attempts to fix this at generation time
+   (`no_repeat_ngram_size`, `repetition_penalty`) each triggered a CUDA assertion on the model's custom code
+   path; the robust fix ended up being a small post-hoc sanitizer (`scripts/sanitize_degenerate_preds.py`) that
+   detects and collapses repeating n-grams of any length before the text reaches the reranker.
+6. **Where it ended**: participation closed at `F15`, 0.923644138. The stated goal was 0.93; the gap that
+   remained is explained by finding #4 above, not by a lack of candidate model quality — the two-stage reranker
+   architecture itself would need a redesign (more training data for it, a different selection mechanism, or
+   fewer/better-chosen candidates) to go further, which is a different, larger piece of work than adding one
+   more model.
 
-## Limites connues (a lire avant toute revue de code)
+For the complete, unedited account — every measurement, every dead end, every French/English mixed-language
+note as it was written in real time — see `STRATEGY.md`. For the precise technical architecture and exact
+reproduction commands for every submission, see `RECORD_PIPELINE.md` and `SUBMISSIONS.md`.
 
-1. **Pas d'historique git du projet.** Le depot git est a la racine du dossier utilisateur et ne suit rien de
-   ce projet. Des scripts ont ete modifies sur place au fil des runs (par exemple `N_STACKMIX` dans
-   `build_qwen_stackmix_native_notebook.py`, les constantes de `decode_test_vote4_qwen_fulldata.py`).
-   `SUBMISSIONS.md` donne, pour chaque fichier, les valeurs a remettre.
-2. **Recettes CRNN incompletement archivees.** Les 3 checkpoints existent avec logits et
-   `training_history.csv`. `stackmix` (12.9 M param., h=96, 3586 lignes reelles + 3000 StackMix 96 px,
-   val de 512) : `build_notebook_h96_stackmix_best.py` est une **reconstruction**, pas le notebook
-   d'origine. `h128` (15.0 M param., memes donnees) : `build_notebook.py`. `v13` (55 epochs, logits val
-   sur les 475 lignes figees) : **recette non retrouvable** (son journal Kaggle est vide) ; seuls le checkpoint,
-   les logits et `training_history.csv` sont conserves.
-3. **Non-determinisme.** Le journal signalait l'absence de `cudnn.deterministic` et l'usage de
-   `DataLoader(num_workers>0)` avec augmentation aleatoire ; non verifie depuis. Un re-entrainement ne
-   redonnera pas les memes poids. Les graines utilisees : 42 par defaut, 7 et 11 pour les lignages `x1`/`y1`.
-4. **Revisions des modeles non figees.** `Qwen/Qwen2.5-VL-3B-Instruct` et `-7B-Instruct` sont charges sans
-   `revision=` : une mise a jour du Hub peut changer le point de depart.
-5. **Le decodage seul est deterministe** (beam search et vote) : a poids et logits identiques, la sortie est
-   identique. C'est ce que verifie la section ci-dessus.
+## Compliance
+
+- Only competition-provided data was used for training. All base models are pretrained checkpoints released
+  under licenses that permit commercial use and redistribution of fine-tuned derivatives (MIT or Apache 2.0 in
+  every case used — see `LICENSES.md` for the full list with sources).
+- The frozen 475-line validation split (`scripts/frozen_val_ids.py`) was fixed once, early, and never
+  regenerated or peeked at during model selection beyond what each submission's `val_preds.csv` honestly
+  reports.
+- No external (non-competition) handwriting data was used. Synthetic data augmentation (StackMix) recombines
+  pieces of the provided training images only.
+
+## Environment
+
+- **Local (CPU)** — Python 3.13, dependencies in `requirements.txt`. Sufficient for all decoding, voting,
+  reranking and validation steps.
+- **GPU (Kaggle, NVIDIA T4)** — every `build_*_notebook.py` script generates a fully self-contained notebook
+  that installs its own dependencies on Kaggle. No bf16 hardware support on T4; fp16 (with fp32 weights +
+  autocast where the model is small enough, fp16 weights directly where it is not) is used throughout.

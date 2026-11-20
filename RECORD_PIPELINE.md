@@ -10,11 +10,14 @@ score = 0.5 * (1 - word_edits_per_line / 12) + 0.5 * (1 - char_edits_per_line / 
 
 ---
 
-## 0. CURRENT BEST (2026-09-30): `submissions/cand_F15_f13_plus_tta2.csv`, public LB **0.923644138**
+## 0. FINAL SUBMISSION (2026-10-01, participation closed here): `submissions/cand_F15_f13_plus_tta2.csv`, public LB **0.923644138**
 
 (F13, `submissions/cand_F13_f10_plus_tta.csv`, was 0.923629824 -- F15 edges it out by +0.0000143, essentially noise-level. F16, a 6th candidate on
 top of F15, scored WORSE at 0.923368601, confirming the "more Florence-2 candidates" mechanism has plateaued around 5 candidates -- see STRATEGY.md
-2026-09-30.)
+2026-09-30. This plateau held for the rest of the project: three further VLM candidates were fully fine-tuned and tested after this point
+-- Phi-3.5-vision (two checkpoints) and InternVL3.5-2B, the latter the single best standalone candidate measured all session (val score 0.866)
+-- and every one of them made the ensemble WORSE when added, in every tested configuration (F18-F22, see SUBMISSIONS.md and README.md
+"Project journey"). F15 is therefore the final submission.)
 
 Sections 1-10 below describe the v43 pipeline (0.915446) as originally documented; it is kept for the architecture/compliance/data-format background,
 which is still accurate. Everything past v43 is an ADDITIVE evolution of the same two-stage reranker; nothing in sections 1-6 was replaced, only extended.
@@ -191,7 +194,7 @@ Training details:
 - **Qwen2.5-VL-7B**: 4-bit QLoRA (r=16), LR 1e-4 with 50 optimizer warmup steps, LR decay of 0.7 per prior epoch on resumed rounds, `MAX_PIXELS = 1024*768`, 4 beams at inference, duration guard that projects hours/epoch before committing.
 - **TrOCR-large**: AdamW, LR 4e-5, weight decay 0.01, ~10% linear warmup, batch 4 x accumulation 2 (effective 8), up to 15 epochs, best checkpoint by validation CER.
 - **Qwen3-VL-4B**: images capped at 640x640 px, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, 4 epochs, StackMix 1500, single cosine schedule, best-epoch selection.
-- T4 GPU (no bf16 hardware): always fp16. `pip uninstall -y torchao` is required with peft. See `CHECKLIST_AVANT_LANCEMENT.md`.
+- T4 GPU (no bf16 hardware): always fp16. `pip uninstall -y torchao` is required with peft. See `docs/archive/CHECKLIST_AVANT_LANCEMENT.md`.
 
 ---
 

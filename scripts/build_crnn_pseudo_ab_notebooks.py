@@ -5,7 +5,7 @@ notebook builder (scripts/build_notebook.py, frozen 475-line val split, same mod
   p60     : train + 822 pseudo-labeled TEST lines    -> notebooks/crnn_pseudo_p60/   (data/pseudo_full_top60.csv, embedded)
 
 Everything is IDENTICAL between the two arms except the pseudo lines (same seed, same recipe, same val).
-Deliberate deviations from build_notebook.py (each one verified, see CHECKLIST_AVANT_LANCEMENT.md):
+Deliberate deviations from build_notebook.py (each one verified, see docs/archive/CHECKLIST_AVANT_LANCEMENT.md):
   * USE_STACKMIX=False : the StackMix bank was built from the FULL Train.csv (scripts/build_stackmix_bank.py), i.e. it
     contains ink from the frozen-val images -> would leak into the val estimate.
   * USE_XHEIGHT=False  : the x-height normalisation was measured WORSE (0.1226 vs 0.1175, STRATEGY.md); v13 = no x-height.
